@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from evals.metrics import groundedness
+from evals.rag.metrics import groundedness
 from src.config import ModelConfig
 from src.llm import OutputRejected, Usage, call_validated, extract_json
 from src.prompts import PromptSpec

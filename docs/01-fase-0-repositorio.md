@@ -27,7 +27,7 @@ src/observability/  pricing.py (de M1), metrics.py (reescrito en la Fase 5)
 
 ## 3. Por qué un repositorio nuevo (ADR-034)
 
-La carpeta de trabajo de M2 empezó como una copia de M1, con el `origin` apuntando al repositorio de M1. La consigna de M2 pide `evals/dataset.jsonl`, `evals/runner.py`, `src/` y `prompts/`: las mismas rutas, con otro contenido. Había tres caminos:
+La carpeta de trabajo de M2 empezó como una copia de M1, con el `origin` apuntando al repositorio de M1. La consigna de M2 pide `evals/rag/dataset.jsonl`, `evals/rag/runner.py`, `src/` y `prompts/`: las mismas rutas, con otro contenido. Había tres caminos:
 
 | Opción | Problema |
 |---|---|
@@ -82,7 +82,7 @@ data/index/     # lo construye la ingesta: nunca se versiona
 data/models/    # modelo de embeddings descargado (~240 MB en disco)
 ```
 
-Sí se versionan `data/chunks/*.jsonl` (el export legible de los chunks), `data/metrics.jsonl` (evidencia de ejecuciones reales) y `evals/results/`.
+Sí se versionan `data/chunks/*.jsonl` (el export legible de los chunks), `data/metrics.jsonl` (evidencia de ejecuciones reales) y `evals/rag/results/`.
 
 ### 4.4 El corpus, sin modificar (ADR-035)
 

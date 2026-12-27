@@ -1,10 +1,10 @@
 """Revisión humana del golden dataset, pregunta por pregunta.
 
 Uso (en tu terminal: es interactivo):
-    python evals/review_labels.py --by "Nombre Apellido"   # revisa las pendientes
-    python evals/review_labels.py --all                    # vuelve a revisar todas
-    python evals/review_labels.py --id q29                 # una pregunta puntual
-    python evals/review_labels.py --summary                # estado, sin interacción
+    python evals/rag/review_labels.py --by "Nombre Apellido"   # revisa las pendientes
+    python evals/rag/review_labels.py --all                    # vuelve a revisar todas
+    python evals/rag/review_labels.py --id q29                 # una pregunta puntual
+    python evals/rag/review_labels.py --summary                # estado, sin interacción
 
 Por cada pregunta se muestra la evidencia resaltada dentro de su sección del corpus,
 la respuesta de referencia y los chunks esperados de cada estrategia.
@@ -15,7 +15,7 @@ Teclas:
     s       saltar (queda como estaba)
     q       salir
 
-Cada decisión se guarda al instante en evals/dataset_review.jsonl, separado del
+Cada decisión se guarda al instante en evals/rag/dataset_review.jsonl, separado del
 dataset para no cambiar su sha256. La revisión queda atada al contenido de la
 pregunta: si después se edita la pregunta o su evidencia, vuelve a quedar pendiente.
 """
@@ -30,12 +30,12 @@ import textwrap
 from datetime import UTC, datetime
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from evals.dataset import Case, corpus_chunks, load_dataset  # noqa: E402
+from evals.rag.dataset import Case, corpus_chunks, load_dataset  # noqa: E402
 from src.config import REPO_ROOT  # noqa: E402
 
-REVIEW_PATH = REPO_ROOT / "evals" / "dataset_review.jsonl"
+REVIEW_PATH = REPO_ROOT / "evals" / "rag" / "dataset_review.jsonl"
 WIDTH = 92
 BOLD, DIM, RESET = "\033[1m", "\033[2m", "\033[0m"
 

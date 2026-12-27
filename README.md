@@ -1,5 +1,9 @@
 # Nubbix Assist: asistente RAG de conocimiento interno (Proyecto Integrador M2)
 
+> **Nubbix Desk (M3) en construcción.** Este README todavía describe la base heredada de
+> M2. Los evals de M2 están en `evals/rag/`; el dataset de M3 es `evals/dataset.jsonl` y
+> sus reglas están en [`evals/ETIQUETADO.md`](evals/ETIQUETADO.md).
+
 Chatbot que responde preguntas de los empleados de Nubbix con la documentación oficial
 de HR, IT y Finance, y cita los chunks que usó. Cada respuesta sale en JSON con el
 contrato `{user_question, system_answer, chunks_related}`.
@@ -36,7 +40,7 @@ python -m ingest.ingest --strategy all
 python -m src.main --query "¿Hasta qué día del mes puedo cargar una rendición de gastos?" --pretty
 
 # 3. Evals de retrieval: ambas estrategias, 3 modos (sin claves)
-python evals/runner.py --no-save
+python evals/rag/runner.py --no-save
 ```
 
 La primera ingesta descarga el modelo de embeddings (~240 MB en disco) a `data/models/`. El
@@ -141,7 +145,7 @@ src/               embeddings, vector_store (Chroma), lexical (BM25), retriever 
                    reranker (cross-encoder, opcional),
                    assistant (generación + citas), main.py (CLI), providers/ (de M1)
 prompts/           generation_v1.yaml, judge_groundedness_v1.yaml
-evals/             dataset.jsonl, dataset.py (validación y etiquetado), metrics.py,
+evals/rag/         dataset.jsonl, dataset.py (validación y etiquetado), metrics.py,
                    judge.py, runner.py, results/
 tests/             66 tests sin red
 docs/              manual de construcción por fase y ADR
@@ -180,8 +184,8 @@ mismo dataset, modo `hybrid` y `top_k = 3`. Se ordena por **evidence_recall@3**,
 después MRR, después precision@3, después tamaño del contexto. Las diferencias
 menores a 0,03 cuentan como empate.
 
-Comparación (`python evals/runner.py --k 1 3 5`, 42 preguntas dentro de alcance,
-`evals/results/retrieval_20261127T004928Z.json`):
+Comparación (`python evals/rag/runner.py --k 1 3 5`, 42 preguntas dentro de alcance,
+`evals/rag/results/retrieval_20261127T004928Z.json`):
 
 | estrategia | modo | k | precision@k | recall@k | evidence_recall@k | complete@k | hit@k | MRR |
 |---|---|---|---|---|---|---|---|---|
@@ -213,7 +217,7 @@ Trade-offs que se aceptan:
   se ve un costo: al partir *Licencias por Enfermedad*, la oración que responde q12
   quedó sola, sin la palabra "enfermedad", y la búsqueda híbrida no la trae en el top 3.
 
-Qué métrica es cuál (detalle en `evals/metrics.py`):
+Qué métrica es cuál (detalle en `evals/rag/metrics.py`):
 
 - **precision@k** = chunks relevantes recuperados / k.
 - **recall@k** = chunks relevantes recuperados / chunks relevantes esperados.
@@ -265,26 +269,26 @@ Casos concretos (`structural`, k = 3) que muestran que la hibridación funciona:
 ## Evaluación
 
 ```bash
-python evals/dataset.py --check                         # valida el dataset y sus etiquetas
-python evals/review_labels.py --by "Nombre"            # revisión humana, pregunta por pregunta (interactivo)
-python evals/review_labels.py --summary                 # estado de la revisión
-python evals/runner.py                                  # retrieval: 2 estrategias x 3 modos (sin claves)
-python evals/runner.py --k 1 3 5                        # barrido de top_k
-python evals/runner.py --modes hybrid --rerank          # con y sin re-ranking, con latencia
-python evals/runner.py --generation --strategy structural --provider anthropic   # generación + juez
-python evals/runner.py --generation --strategy fixed --provider anthropic
-python evals/runner.py --generation --limit 5 --no-save                          # prueba rápida
-python evals/runner.py --compare evals/results/*.json   # tablas markdown de corridas guardadas
+python evals/rag/dataset.py --check                         # valida el dataset y sus etiquetas
+python evals/rag/review_labels.py --by "Nombre"            # revisión humana, pregunta por pregunta (interactivo)
+python evals/rag/review_labels.py --summary                 # estado de la revisión
+python evals/rag/runner.py                                  # retrieval: 2 estrategias x 3 modos (sin claves)
+python evals/rag/runner.py --k 1 3 5                        # barrido de top_k
+python evals/rag/runner.py --modes hybrid --rerank          # con y sin re-ranking, con latencia
+python evals/rag/runner.py --generation --strategy structural --provider anthropic   # generación + juez
+python evals/rag/runner.py --generation --strategy fixed --provider anthropic
+python evals/rag/runner.py --generation --limit 5 --no-save                          # prueba rápida
+python evals/rag/runner.py --compare evals/rag/results/*.json   # tablas markdown de corridas guardadas
 ```
 
 El runner es un script, no un framework de testing. Mide retrieval y generación **por
-separado**, guarda cada corrida en `evals/results/` con el sha256 del dataset y del
+separado**, guarda cada corrida en `evals/rag/results/` con el sha256 del dataset y del
 corpus, los parámetros y el commit, y `--compare` ignora corridas hechas con otra
 versión del dataset.
 
 ### Golden dataset
 
-`evals/dataset.jsonl`: **49 preguntas**, 42 dentro de alcance y 7 fuera de alcance.
+`evals/rag/dataset.jsonl`: **49 preguntas**, 42 dentro de alcance y 7 fuera de alcance.
 
 | tipo | n | ejemplo |
 |---|---|---|
@@ -299,14 +303,14 @@ Cada pregunta trae su **evidencia como fragmentos literales del corpus**. Los ch
 esperados de cada estrategia (`expected_chunks`) se calculan con una sola regla: un
 chunk es relevante si se solapa con alguna evidencia en al menos 30 caracteres, o en
 toda la evidencia si es más corta (ADR-041). Así las dos estrategias se miden con la
-misma fórmula. Si cambian los parámetros de chunking, `python evals/dataset.py --write`
+misma fórmula. Si cambian los parámetros de chunking, `python evals/rag/dataset.py --write`
 reetiqueta, y el runner se niega a medir con etiquetas desactualizadas. El dataset se
 commiteó antes de la primera medición (ADR-048).
 
-**Revisión humana:** `evals/review_labels.py` muestra cada pregunta con su evidencia
+**Revisión humana:** `evals/rag/review_labels.py` muestra cada pregunta con su evidencia
 resaltada dentro de la sección del corpus, la respuesta de referencia y los chunks
 esperados; se aprueba con Enter o se marca en disputa con una nota. Las decisiones se
-guardan en `evals/dataset_review.jsonl`, aparte del dataset para no cambiar su sha256,
+guardan en `evals/rag/dataset_review.jsonl`, aparte del dataset para no cambiar su sha256,
 atadas al contenido de cada pregunta: si se edita, vuelve a quedar pendiente.
 **Estado:** las 49 preguntas fueron revisadas y aprobadas por David Mendoza el
 2026-11-25, sin disputas, así que el dataset y las mediciones no cambiaron.
@@ -323,7 +327,7 @@ código: sostenidas / total (ADR-043).
 | **structural** | **0.981** | **92,9 %** | **0.948** | **7/7** | **0/42** | 0.929 | USD 0.011 + 0.222 |
 | fixed | 0.919 | 82,5 % | 0.933 | 7/7 | 2/42 | 0.738 | USD 0.011 + 0.202 |
 
-Archivos: `evals/results/generation_20261127T003206Z.json` (structural, 20 chunks) y
+Archivos: `evals/rag/results/generation_20261127T003206Z.json` (structural, 20 chunks) y
 `generation_20261125T164923Z.json` (fixed). Latencia de generación p95 1,7 s
 (structural). Con 18 chunks, `structural` había dado 0.971 y 90,5 % (Capítulo 10).
 
@@ -375,8 +379,8 @@ y el chunk juntos, a diferencia de los embeddings, que los codifican por separad
 criterio para activarlo por defecto se fijó antes de medir (ADR-050): mejorar
 evidence_recall@3 en ≥ 0,03 en `structural` y sumar menos de 1.000 ms al p95.
 
-`python evals/runner.py --modes hybrid --k 1 3 5 --rerank`
-(`evals/results/retrieval_20261127T004928Z.json`):
+`python evals/rag/runner.py --modes hybrid --k 1 3 5 --rerank`
+(`evals/rag/results/retrieval_20261127T004928Z.json`):
 
 | estrategia | k | re-ranking | precision@k | evidence_recall@k | complete@k | MRR | latencia p50 | p95 |
 |---|---|---|---|---|---|---|---|---|
@@ -424,7 +428,7 @@ Cada consulta de la CLI agrega una línea a `data/metrics.jsonl`. La línea regi
 estrategia, modo, ids recuperados y citados, si rechazó, intentos, tokens, costo y
 latencias de retrieval y total. La pregunta no se guarda en texto plano: solo su sha256
 y su longitud. El runner de evals no escribe ahí; guarda sus resultados en
-`evals/results/`.
+`evals/rag/results/`.
 
 ## Limitaciones conocidas
 
@@ -434,7 +438,7 @@ y su longitud. El runner de evals no escribe ahí; guarda sus resultados en
 - **Dataset redactado con asistencia de IA.** Las 49 preguntas y sus evidencias se
   redactaron con Claude y se validaron automáticamente: cada evidencia existe literal y
   una sola vez en el corpus. Después una persona revisó y aprobó las 49 etiquetas
-  (`evals/dataset_review.jsonl`). Es una sola revisión: no hay acuerdo entre revisores medido.
+  (`evals/rag/dataset_review.jsonl`). Es una sola revisión: no hay acuerdo entre revisores medido.
 - **El juez no está calibrado contra personas.** Es estricto con las generalizaciones
   (q24 es discutible) y nadie midió cuánto acuerda con una revisión humana. Una
   corrida por estrategia: la varianza del generador y del juez no está medida.
@@ -474,8 +478,8 @@ Cómo influyó en las decisiones técnicas:
 
 ```bash
 for f in tests/test_*.py; do python "$f" 2>/dev/null | tail -1; done   # 66 tests, sin red
-python evals/dataset.py --check                            # dataset y etiquetas al día
-python evals/runner.py --no-save                           # reproduce la tabla de retrieval
+python evals/rag/dataset.py --check                            # dataset y etiquetas al día
+python evals/rag/runner.py --no-save                           # reproduce la tabla de retrieval
 ```
 
 Probado en un clon limpio, sin claves, siguiendo este README: la ingesta, la consulta con

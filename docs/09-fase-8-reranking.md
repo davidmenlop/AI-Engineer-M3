@@ -16,7 +16,7 @@ re-rankear todo por defecto sin medir.
 
 - `src/reranker.py`: `CrossEncoderReranker` sobre `fastembed` (`BAAI/bge-reranker-v2-m3-int8`).
 - `src/retriever.py`: paso opcional después de la fusión (`retrieve(..., rerank=True)`).
-- `--rerank` en la CLI (`src/main.py`) y en el runner (`evals/runner.py`), que mide con y
+- `--rerank` en la CLI (`src/main.py`) y en el runner (`evals/rag/runner.py`), que mide con y
   sin re-ranking en la misma corrida y reporta latencia p50/p95.
 - `config/rag.yaml`: sección `rerank`, con `enabled: false`.
 - ADR-050 (criterio, escrito antes de medir) y ADR-051 (resultado).
@@ -38,7 +38,7 @@ cross-encoder lo lee junto con la pregunta y lo sube al top 3.
 
 ```bash
 python -m src.main --query "Me robaron la notebook en un viaje, ¿qué hago?" --rerank --retrieve-only --pretty
-python evals/runner.py --modes hybrid --k 1 3 5 --rerank
+python evals/rag/runner.py --modes hybrid --k 1 3 5 --rerank
 ```
 
 La primera ejecución descarga el modelo (~570 MB) a `data/models/`.
@@ -59,7 +59,7 @@ Criterio fijado antes de medir (ADR-050): se activa por defecto si en `structura
 `hybrid` + k = 3 mejora evidence_recall@3 en al menos 0,03 **y** agrega menos de
 1.000 ms al p95.
 
-`evals/results/retrieval_20261125T174156Z.json` (42 preguntas):
+`evals/rag/results/retrieval_20261125T174156Z.json` (42 preguntas):
 
 | estrategia | k | re-ranking | precision@k | evidence_recall@k | complete@k | hit@k | MRR | ms p50 | ms p95 |
 |---|---|---|---|---|---|---|---|---|---|

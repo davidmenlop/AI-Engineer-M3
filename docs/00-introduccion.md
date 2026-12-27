@@ -66,8 +66,8 @@ CONSULTA (python -m src.main --query "...")
                      JSON {user_question, system_answer, chunks_related} ◀── validar citas ◀──┘
                      data/metrics.jsonl (una línea por consulta, sin el texto de la pregunta)    │ reintento con el motivo
 
-EVALS (python evals/runner.py)
-  evals/dataset.jsonl ──▶ retrieval: precision, recall, evidence_recall, hit, MRR (sin LLM)
+EVALS (python evals/rag/runner.py)
+  evals/rag/dataset.jsonl ──▶ retrieval: precision, recall, evidence_recall, hit, MRR (sin LLM)
                      └──▶ generación: respuesta ─▶ juez Sonnet 5.5 por afirmación ─▶ groundedness
                                                                    └─▶ diagnóstico: ok | retrieval | generacion | ambas
 ```

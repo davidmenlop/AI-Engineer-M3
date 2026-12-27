@@ -12,21 +12,21 @@ Un script ejecutable por comando, sin framework de testing, que mida retrieval (
 ## 2. Resultado
 
 ```
-evals/metrics.py    métricas puras (sin red)
-evals/judge.py      juez de groundedness
-evals/runner.py     CLI de la suite
-evals/results/      una corrida por archivo JSON, con hashes y commit
+evals/rag/metrics.py    métricas puras (sin red)
+evals/rag/judge.py      juez de groundedness
+evals/rag/runner.py     CLI de la suite
+evals/rag/results/      una corrida por archivo JSON, con hashes y commit
 ```
 
 ```bash
-python evals/runner.py                                  # retrieval: 2 estrategias × 3 modos, k de rag.yaml (sin claves)
-python evals/runner.py --k 1 3 5                        # barrido de k
-python evals/runner.py --generation --strategy structural --provider anthropic
-python evals/runner.py --generation --strategy fixed --limit 5 --no-save   # prueba rápida
-python evals/runner.py --compare evals/results/*.json   # tablas markdown de corridas guardadas
+python evals/rag/runner.py                                  # retrieval: 2 estrategias × 3 modos, k de rag.yaml (sin claves)
+python evals/rag/runner.py --k 1 3 5                        # barrido de k
+python evals/rag/runner.py --generation --strategy structural --provider anthropic
+python evals/rag/runner.py --generation --strategy fixed --limit 5 --no-save   # prueba rápida
+python evals/rag/runner.py --compare evals/rag/results/*.json   # tablas markdown de corridas guardadas
 ```
 
-## 3. Métricas de retrieval (`evals/metrics.py`)
+## 3. Métricas de retrieval (`evals/rag/metrics.py`)
 
 Se calculan sobre las 42 preguntas dentro de alcance, con los k chunks recuperados.
 
@@ -43,7 +43,7 @@ Se calculan sobre las 42 preguntas dentro de alcance, con los k chunks recuperad
 
 `fixed` tiene 60 caracteres de solapamiento. Un dato corto como "- Matrimonio: 10 días corridos." puede quedar completo en dos chunks vecinos; la regla de relevancia marca los dos como esperados, y el recall clásico exige recuperar ambos aunque uno ya alcance. Eso castiga a `fixed` por un artefacto de la regla.
 
-**evidence_recall** mira la evidencia, no los chunks: una evidencia está cubierta si la unión de los tramos recuperados cubre al menos el 80 % de sus caracteres (`COVERAGE`, `evals/metrics.py:23`; `covered_fraction`, `evals/metrics.py:33`). Es la métrica que decide la estrategia (ADR-040). En la práctica, los dos recalls dieron casi lo mismo (por ejemplo, `structural` híbrido k = 3: 0,980 y 0,982), pero la elección no depende de esa casualidad.
+**evidence_recall** mira la evidencia, no los chunks: una evidencia está cubierta si la unión de los tramos recuperados cubre al menos el 80 % de sus caracteres (`COVERAGE`, `evals/rag/metrics.py:23`; `covered_fraction`, `evals/rag/metrics.py:33`). Es la métrica que decide la estrategia (ADR-040). En la práctica, los dos recalls dieron casi lo mismo (por ejemplo, `structural` híbrido k = 3: 0,980 y 0,982), pero la elección no depende de esa casualidad.
 
 ### El techo de precision
 
@@ -59,7 +59,7 @@ Si una pregunta tiene un solo chunk esperado y se recuperan 3, precision@3 no pu
 2. Marcar cada una `supported: true/false` contra los fragmentos citados. Una afirmación parcialmente sostenida (monto correcto, plazo inventado) es `false`.
 3. Devolver JSON: `{"claims": [{"claim", "supported", "chunk_id", "reason"}]}`.
 
-El puntaje lo calcula el código, no el juez: `sostenidas / total` (`evals/metrics.py:85`). Las respuestas de rechazo no se juzgan.
+El puntaje lo calcula el código, no el juez: `sostenidas / total` (`evals/rag/metrics.py:85`). Las respuestas de rechazo no se juzgan.
 
 | | Elección | Por qué |
 |---|---|---|
@@ -67,7 +67,7 @@ El puntaje lo calcula el código, no el juez: `sostenidas / total` (`evals/metri
 | Contexto | solo los chunks citados | la consigna pide que la respuesta se sostenga en lo que cita |
 | Granularidad | por afirmación | cada `false` queda guardado con su motivo y se puede auditar |
 
-Costo: unos USD 0,005 por respuesta juzgada (USD 0,22 para 42 respuestas). El juez reintenta con el error si su JSON no valida (`evals/judge.py:65`).
+Costo: unos USD 0,005 por respuesta juzgada (USD 0,22 para 42 respuestas). El juez reintenta con el error si su JSON no valida (`evals/rag/judge.py:65`).
 
 ## 5. Métricas de generación
 
@@ -82,7 +82,7 @@ Costo: unos USD 0,005 por respuesta juzgada (USD 0,22 para 42 respuestas). El ju
 | fallback / reintento | todas | sin respuesta válida / más de un intento |
 | costo y latencia | todas | generador y juez por separado; p50 y p95 |
 
-## 6. Diagnóstico por etapa (`evals/runner.py:212`)
+## 6. Diagnóstico por etapa (`evals/rag/runner.py:212`)
 
 Para cada pregunta dentro de alcance:
 
@@ -104,7 +104,7 @@ Es la pieza que responde la pregunta del módulo: "si el sistema responde mal, �
 
 ## 7. Trazabilidad
 
-Cada archivo de `evals/results/` guarda:
+Cada archivo de `evals/rag/results/` guarda:
 
 - `dataset_sha256`, `corpus_sha256`, `git.commit` y `git.dirty`;
 - parámetros de recuperación (modelo de embeddings, candidatos, `rrf_k`, chunking de ambas estrategias);
@@ -117,7 +117,7 @@ Cada archivo de `evals/results/` guarda:
 
 ```bash
 python tests/test_evals.py | tail -1   # 10/10 tests pasaron
-python evals/runner.py --no-save       # sin claves, ~10 s
+python evals/rag/runner.py --no-save       # sin claves, ~10 s
 ```
 
 Los tests comprueban el dataset (≥ 25 preguntas, etiquetas al día, preguntas que cruzan documentos con 2 fuentes), la regla de solapamiento en el borde de 30 caracteres, la cobertura por unión de tramos, `retrieval_scores` sobre un caso armado a mano y las cuatro ramas del diagnóstico.

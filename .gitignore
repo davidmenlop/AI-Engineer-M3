@@ -17,3 +17,10 @@ data/models/
 Thumbs.db
 .vscode/
 .idea/
+
+# Base de tickets y checkpoints del grafo: se crean al ejecutar y pueden tener datos
+# de empleados.
+data/*.db
+data/*.db-*
+data/*.sqlite
+data/*.sqlite-*

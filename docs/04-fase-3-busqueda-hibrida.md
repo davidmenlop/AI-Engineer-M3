@@ -60,7 +60,7 @@ En modo híbrido, `score` es el RRF dividido por su máximo posible (`2 / 61`, p
 
 ## 5. Casos donde una búsqueda rescata a la otra
 
-De `evals/results/retrieval_20261125T164259Z.json`, estrategia `structural`, k = 3, evidence_recall por pregunta:
+De `evals/rag/results/retrieval_20261125T164259Z.json`, estrategia `structural`, k = 3, evidence_recall por pregunta:
 
 | Pregunta | vectorial | BM25 | híbrida | Qué pasó |
 |---|---|---|---|---|

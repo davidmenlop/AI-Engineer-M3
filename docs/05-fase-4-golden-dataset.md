@@ -12,11 +12,11 @@ Un dataset de al menos 25 preguntas con sus chunks esperados para cada estrategi
 
 ## 2. Resultado
 
-- `evals/dataset.jsonl`: 49 preguntas.
-- `evals/dataset.py`: validación, etiquetado y `--check`.
+- `evals/rag/dataset.jsonl`: 49 preguntas.
+- `evals/rag/dataset.py`: validación, etiquetado y `--check`.
 
 ```bash
-python evals/dataset.py --check
+python evals/rag/dataset.py --check
 ```
 
 ```
@@ -61,9 +61,9 @@ Cada fila guarda su evidencia como fragmentos **literales** del corpus:
                      "structural": ["finance_processes.md_3", "hr_policies.md_5"]}}
 ```
 
-`evals/dataset.py:72` (`locate`) ubica cada cita en su documento y exige que aparezca **exactamente una vez**. Así cada evidencia es un tramo `[start, end)` sin ambigüedad.
+`evals/rag/dataset.py:72` (`locate`) ubica cada cita en su documento y exige que aparezca **exactamente una vez**. Así cada evidencia es un tramo `[start, end)` sin ambigüedad.
 
-`expected_chunks` no se escribe a mano. Lo calcula `python evals/dataset.py --write` con una sola regla para las dos estrategias (`evals/dataset.py:53`):
+`expected_chunks` no se escribe a mano. Lo calcula `python evals/rag/dataset.py --write` con una sola regla para las dos estrategias (`evals/rag/dataset.py:53`):
 
 ```python
 def is_relevant(self, chunk: Chunk) -> bool:
@@ -74,22 +74,22 @@ Un chunk es relevante si se solapa con alguna evidencia en al menos 30 caractere
 
 Que `fixed` tenga 1,83 chunks esperados por pregunta y `structural` 1,17 es un efecto real de la estrategia: con ventanas de 300 caracteres y 60 de solapamiento, un dato suele quedar partido o repetido. Esto afecta a precision y recall (Capítulo 7).
 
-### Validaciones (`evals/dataset.py:105`, `parse_rows`)
+### Validaciones (`evals/rag/dataset.py:105`, `parse_rows`)
 
 - ids únicos; tipo dentro de la lista cerrada; pregunta no vacía;
 - `in_scope = true` exige evidencia y `in_scope = false` no la admite;
 - `fuera_de_alcance` corresponde exactamente a `in_scope = false`;
 - toda evidencia existe literal y una sola vez en su documento.
 
-`load_dataset` (usado por el runner) además falla si `expected_chunks` quedó desactualizado respecto de los parámetros de chunking actuales: cambiar `size_chars` sin reetiquetar no pasa desapercibido. El runner verifica también que cada chunk esperado exista en el índice que se mide (`evals/runner.py:84`).
+`load_dataset` (usado por el runner) además falla si `expected_chunks` quedó desactualizado respecto de los parámetros de chunking actuales: cambiar `size_chars` sin reetiquetar no pasa desapercibido. El runner verifica también que cada chunk esperado exista en el índice que se mide (`evals/rag/runner.py:84`).
 
 ## 5. Congelado antes de medir (ADR-048)
 
-El dataset se commiteó (`9d2242c`) junto con el criterio de decisión (`0205a48`) **antes** de la primera corrida del runner (`evals/results/retrieval_20261125T164259Z.json`, commit `c6a7f3c`). Ninguna pregunta se agregó, quitó ni reetiquetó después de ver resultados. Un cambio futuro se documenta como corrección y el runner deja de comparar las corridas anteriores (filtra por sha256 del dataset).
+El dataset se commiteó (`9d2242c`) junto con el criterio de decisión (`0205a48`) **antes** de la primera corrida del runner (`evals/rag/results/retrieval_20261125T164259Z.json`, commit `c6a7f3c`). Ninguna pregunta se agregó, quitó ni reetiquetó después de ver resultados. Un cambio futuro se documenta como corrección y el runner deja de comparar las corridas anteriores (filtra por sha256 del dataset).
 
 ## 6. Limitaciones
 
-- **Redactado con asistencia de IA.** Las 49 preguntas, sus evidencias y sus respuestas de referencia se escribieron con un asistente de IA a partir de la lectura del corpus. Las evidencias están validadas automáticamente (existen literal en el corpus), y después una persona las revisó una por una con `evals/review_labels.py`: que cada evidencia sea *toda* la evidencia necesaria y que cada pregunta fuera de alcance realmente no tenga respuesta. Las 49 quedaron aprobadas sin disputas (`evals/dataset_review.jsonl`). Fue un solo revisor, así que no hay acuerdo entre revisores medido.
+- **Redactado con asistencia de IA.** Las 49 preguntas, sus evidencias y sus respuestas de referencia se escribieron con un asistente de IA a partir de la lectura del corpus. Las evidencias están validadas automáticamente (existen literal en el corpus), y después una persona las revisó una por una con `evals/rag/review_labels.py`: que cada evidencia sea *toda* la evidencia necesaria y que cada pregunta fuera de alcance realmente no tenga respuesta. Las 49 quedaron aprobadas sin disputas (`evals/rag/dataset_review.jsonl`). Fue un solo revisor, así que no hay acuerdo entre revisores medido.
 - **Sintético y chico.** 42 preguntas dentro de alcance, sin consultas reales de empleados. 5 preguntas que cruzan documentos son pocas para sacar conclusiones por tipo.
 - **Sin holdout.** Con 53 chunks en total, partir el dataset dejaría muy pocas preguntas por lado. La protección contra el sobreajuste es el congelado previo, no una partición.
 - **Evidencia mínima.** Se etiquetó la oración que responde, no el contexto que ayuda. Una respuesta que necesita el contexto de la sección se apoya en que `structural` lo trae completo.
@@ -100,7 +100,7 @@ El dataset se commiteó (`9d2242c`) junto con el criterio de decisión (`0205a48
 |---|---|---|
 | `la evidencia no aparece literal` | una comilla, tilde o espacio distinto al del corpus | copiar la cita del archivo, no reescribirla |
 | `la evidencia aparece más de una vez` | cita demasiado corta (p. ej. "15 días") | extender la cita hasta que sea única |
-| `expected_chunks desactualizado` | se cambiaron parámetros de chunking | `python evals/dataset.py --write` y reindexar |
+| `expected_chunks desactualizado` | se cambiaron parámetros de chunking | `python evals/rag/dataset.py --write` y reindexar |
 
 ## 8. Checklist de cierre
 

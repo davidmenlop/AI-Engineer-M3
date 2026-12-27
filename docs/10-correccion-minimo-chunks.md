@@ -16,9 +16,9 @@ cambio posible y vuelve a medir todo lo que depende de los chunks.
 
 - `config/rag.yaml`: `chunking.structural.max_chars` pasa de 1.200 a **590**.
 - `data/chunks/structural.jsonl`: **20 chunks** (164 a 580 caracteres, 445 en promedio).
-- `evals/dataset.jsonl`: chunks esperados regenerados. Las evidencias no cambian.
+- `evals/rag/dataset.jsonl`: chunks esperados regenerados. Las evidencias no cambian.
 - `tests/test_chunking.py`: exige al menos 20 chunks en las dos estrategias y en la que usa el asistente.
-- Nuevas corridas en `evals/results/` y ADR-052.
+- Nuevas corridas en `evals/rag/results/` y ADR-052.
 
 ## 3. Conceptos
 
@@ -54,17 +54,17 @@ lleva el título del documento y el de la sección. Bajar `max_chars` no agrega 
 
    ```bash
    python -m ingest.ingest --strategy structural
-   python evals/dataset.py --write      # chunks esperados con los nuevos ids
-   python evals/review_labels.py --summary   # sigue: aprobada 49
+   python evals/rag/dataset.py --write      # chunks esperados con los nuevos ids
+   python evals/rag/review_labels.py --summary   # sigue: aprobada 49
    ```
 
-4. **Medir de nuevo:** retrieval (`python evals/runner.py`), generación con juez
-   (`python evals/runner.py --generation --strategy structural --provider anthropic`,
-   USD 0,23) y re-ranking (`python evals/runner.py --modes hybrid --k 1 3 5 --rerank`).
+4. **Medir de nuevo:** retrieval (`python evals/rag/runner.py`), generación con juez
+   (`python evals/rag/runner.py --generation --strategy structural --provider anthropic`,
+   USD 0,23) y re-ranking (`python evals/rag/runner.py --modes hybrid --k 1 3 5 --rerank`).
 
 ## 5. Verificación
 
-### Retrieval (`hybrid`, k = 3, `evals/results/retrieval_20261127T002855Z.json`)
+### Retrieval (`hybrid`, k = 3, `evals/rag/results/retrieval_20261127T002855Z.json`)
 
 | `structural` | 18 chunks | 20 chunks |
 |---|---|---|
@@ -78,7 +78,7 @@ enfermedad y presento todo en regla, ¿me descuentan ese día del sueldo?"*). Su
 quedó sola en la última parte de la sección, sin la palabra "enfermedad", y no entra en
 el top 3. Es el costo esperable de partir una sección: la oración pierde su contexto.
 
-### Generación (`evals/results/generation_20261127T003206Z.json`)
+### Generación (`evals/rag/results/generation_20261127T003206Z.json`)
 
 | `structural` | 18 chunks | 20 chunks |
 |---|---|---|
@@ -94,8 +94,8 @@ y justificar la ausencia) y dice que no encontró si se descuenta el día.
 
 ### Re-ranking
 
-`python evals/runner.py --modes hybrid --k 1 3 5 --rerank`
-(`evals/results/retrieval_20261127T004928Z.json`):
+`python evals/rag/runner.py --modes hybrid --k 1 3 5 --rerank`
+(`evals/rag/results/retrieval_20261127T004928Z.json`):
 
 | `structural`, k = 3 | sin re-ranking | con re-ranking |
 |---|---|---|
@@ -127,7 +127,7 @@ medición original (3,8 s).
 | Síntoma | Causa | Corrección |
 |---|---|---|
 | `IndexNotReady: los parámetros de chunking de 'structural' cambiaron` | se cambió `max_chars` sin reindexar | `python -m ingest.ingest --strategy structural` |
-| `expected_chunks desactualizado` en el runner | ids de chunks nuevos | `python evals/dataset.py --write` |
+| `expected_chunks desactualizado` en el runner | ids de chunks nuevos | `python evals/rag/dataset.py --write` |
 
 ## 8. Checklist de cierre
 

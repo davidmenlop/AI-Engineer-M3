@@ -23,10 +23,10 @@ Commit `0205a48`, anterior a la primera corrida (`c6a7f3c`):
 
 ## 3. Resultados de retrieval
 
-Fuente: `evals/results/retrieval_20261125T164259Z.json` (commit `c6a7f3c`, árbol limpio).
+Fuente: `evals/rag/results/retrieval_20261125T164259Z.json` (commit `c6a7f3c`, árbol limpio).
 
 ```bash
-python evals/runner.py --k 1 3 5
+python evals/rag/runner.py --k 1 3 5
 ```
 
 | estrategia | modo | k | chunks | precision@k | recall@k | evidence_recall@k | complete@k | hit@k | MRR |
@@ -82,8 +82,8 @@ python evals/runner.py --k 1 3 5
 La generación no decide (ADR-040), pero confirma si el retrieval elegido sostiene buenas respuestas. Generador Claude Haiku 5.5, juez Claude Sonnet 5.5, `hybrid`, k = 3, 49 preguntas.
 
 ```bash
-python evals/runner.py --generation --strategy structural
-python evals/runner.py --generation --strategy fixed
+python evals/rag/runner.py --generation --strategy structural
+python evals/rag/runner.py --generation --strategy fixed
 ```
 
 | | structural | fixed |

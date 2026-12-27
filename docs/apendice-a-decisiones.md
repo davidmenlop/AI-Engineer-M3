@@ -20,7 +20,7 @@ Siguen vigentes en este repositorio. El texto completo está en el
 | 016 | Anthropic sin `temperature` (la API la rechaza desde 2026-10-21) | `config/providers.yaml` |
 | 020 | Prompts en YAML, inmutables: un cambio es una versión nueva | `prompts/` |
 | 022 | Criterio de selección declarado antes de medir | ADR-040 |
-| 026 | Resultados de evals con hashes y commit | `evals/results/` |
+| 026 | Resultados de evals con hashes y commit | `evals/rag/results/` |
 
 ---
 
@@ -28,7 +28,7 @@ Siguen vigentes en este repositorio. El texto completo está en el
 
 - **Fecha:** 2026-11-25
 - **Estado:** aceptada
-- **Contexto:** la consigna de M2 pide rutas (`evals/dataset.jsonl`, `evals/runner.py`, `src/`, `prompts/`) que en M1 ya existen con otro contenido (triage). M2 se entrega como repositorio propio.
+- **Contexto:** la consigna de M2 pide rutas (`evals/rag/dataset.jsonl`, `evals/rag/runner.py`, `src/`, `prompts/`) que en M1 ya existen con otro contenido (triage). M2 se entrega como repositorio propio.
 - **Decisión:** repositorio nuevo con historial propio. Se copian de M1 la abstracción de proveedores, el cálculo de costo, la carga de configuración y el patrón de reintento con el error. Se descarta lo propio del triage (contrato, guardrails, caché, dataset).
 - **Alternativas:** M2 como subcarpeta de M1 (choca con las rutas pedidas); M1 como dependencia instalable (acopla dos entregas que se corrigen por separado).
 - **Consecuencias:** el repositorio es autocontenido. Una mejora en los proveedores de M1 no llega sola a M2.
@@ -96,7 +96,7 @@ Siguen vigentes en este repositorio. El texto completo está en el
 - **Fecha:** 2026-11-25
 - **Estado:** aceptada
 - **Contexto:** los chunks esperados dependen de la estrategia: el mismo dato cae en chunks distintos según cómo se corte. Etiquetar ids a mano para cada estrategia duplica el trabajo y abre la puerta a etiquetar distinto.
-- **Decisión:** cada pregunta guarda su evidencia como fragmentos literales del corpus (`source`, `quote`), validados como únicos en su documento. `evals/dataset.py --write` calcula los `expected_chunks` de cada estrategia con una sola regla: un chunk es relevante si su tramo se solapa con el de alguna evidencia en al menos `min(30, largo de la evidencia)` caracteres. `--check` (y el runner) fallan si las etiquetas quedaron desactualizadas.
+- **Decisión:** cada pregunta guarda su evidencia como fragmentos literales del corpus (`source`, `quote`), validados como únicos en su documento. `evals/rag/dataset.py --write` calcula los `expected_chunks` de cada estrategia con una sola regla: un chunk es relevante si su tramo se solapa con el de alguna evidencia en al menos `min(30, largo de la evidencia)` caracteres. `--check` (y el runner) fallan si las etiquetas quedaron desactualizadas.
 - **Alternativas:** ids de chunk etiquetados a mano por estrategia; relevancia por similitud semántica (circular: usa el mismo tipo de modelo que se evalúa).
 - **Consecuencias:** la misma fórmula para ambas estrategias; el dataset declara qué chunks espera, como pide la consigna. Un cambio de parámetros de chunking reetiqueta solo.
 
@@ -156,13 +156,13 @@ Siguen vigentes en este repositorio. El texto completo está en el
 - **Estado:** aceptada
 - **Contexto:** si el dataset se ajusta después de ver qué estrategia gana, la comparación pierde valor.
 - **Decisión:** el dataset (49 preguntas) y este criterio se commitean antes de correr el runner por primera vez. Un cambio posterior del dataset se documenta como corrección, con su motivo, y las corridas viejas dejan de compararse (el runner las filtra por sha256 del dataset).
-- **Consecuencias:** la elección es auditable en el historial de Git. Las preguntas las redactó un asistente de IA; después una persona revisó y aprobó las 49 etiquetas con `evals/review_labels.py`, sin disputas, por lo que no cambió el sha256 ni ninguna medición (`evals/dataset_review.jsonl`).
+- **Consecuencias:** la elección es auditable en el historial de Git. Las preguntas las redactó un asistente de IA; después una persona revisó y aprobó las 49 etiquetas con `evals/rag/review_labels.py`, sin disputas, por lo que no cambió el sha256 ni ninguna medición (`evals/rag/dataset_review.jsonl`).
 
 ## ADR-049 — Estrategia elegida: `structural`
 
 - **Fecha:** 2026-11-25
 - **Estado:** aceptada
-- **Contexto:** aplicación del criterio de ADR-040 a la primera corrida (`evals/results/retrieval_20261125T164259Z.json`, commit `c6a7f3c`, árbol limpio).
+- **Contexto:** aplicación del criterio de ADR-040 a la primera corrida (`evals/rag/results/retrieval_20261125T164259Z.json`, commit `c6a7f3c`, árbol limpio).
 - **Decisión:** `structural`. Con `hybrid` y k = 3: evidence_recall 0,982 contra 0,802 de `fixed` (+0,180, muy por encima del umbral de empate de 0,03). El primer criterio decide; MRR también favorece a `structural` (0,897 contra 0,762).
 - **Trade-offs aceptados:** `fixed` tiene mejor precision@3 (0,452 contra 0,373), porque sus chunks son más chicos y cada pregunta tiene más chunks relevantes, y le pasa al modelo menos texto (unos 855 caracteres contra 1.458 con k = 3). Con este corpus, el costo extra de contexto es de centésimos de centavo por consulta.
 - **Confirmación en generación** (no decide, ADR-040): groundedness 0,971 contra 0,919 y falsos rechazos 0 % contra 4,8 %.
@@ -184,12 +184,12 @@ Siguen vigentes en este repositorio. El texto completo está en el
 
 - **Fecha:** 2026-11-25
 - **Estado:** aceptada
-- **Contexto:** aplicación del criterio de ADR-050 a `evals/results/retrieval_20261125T174156Z.json` (commit `1374323`, árbol limpio), modo `hybrid`, k ∈ {1, 3, 5}, ambas estrategias.
+- **Contexto:** aplicación del criterio de ADR-050 a `evals/rag/results/retrieval_20261125T174156Z.json` (commit `1374323`, árbol limpio), modo `hybrid`, k ∈ {1, 3, 5}, ambas estrategias.
 - **Resultado en `structural`, k = 3:** evidence_recall 0,982 → 1,000 (+0,018), MRR 0,897 → 1,000, precision@3 0,373 → 0,389. Corrige q29 y q42 (cruzan documentos) y sube al primer lugar la evidencia en otras 8 preguntas. Latencia de recuperación p50 10 → 3.777 ms, p95 18 → 4.468 ms (CPU, Apple Silicon, ONNX INT8).
 - **Decisión:** no cumple el criterio: mejora menos de 0,03 y agrega mucho más de 1.000 ms al p95. Queda **desactivado por defecto** (`rerank.enabled: false`) y disponible con `--rerank`.
 - **Por qué no alcanza:** sin re-ranking, `structural` ya recupera el 98 % de la evidencia. El reranker gana en el orden (MRR) y en 2 preguntas de 42, a cambio de multiplicar por ~400 la latencia de recuperación y de sumar unos 4 s a una respuesta que hoy tarda ~1,1 s.
 - **En `fixed` sí aporta mucho** (evidence_recall@3 0,802 → 0,921, MRR 0,762 → 0,988; mejora 7 preguntas y empeora 1, q10), pero `fixed` con re-ranking sigue por debajo de `structural` sin él: la elección de ADR-049 no cambia.
-- **Actualización (ADR-052, 20 chunks):** en `evals/results/retrieval_20261127T004928Z.json`, evidence_recall@3 0,958 → 1,000 (+0,042): ahora **sí** cumple la mejora mínima, pero sigue sumando más de 3,5 s al p50 de recuperación, así que no cumple el límite de latencia. La decisión se mantiene.
+- **Actualización (ADR-052, 20 chunks):** en `evals/rag/results/retrieval_20261127T004928Z.json`, evidence_recall@3 0,958 → 1,000 (+0,042): ahora **sí** cumple la mejora mínima, pero sigue sumando más de 3,5 s al p50 de recuperación, así que no cumple el límite de latencia. La decisión se mantiene.
 - **Consecuencias:** si el corpus crece y `structural` pierde recall, o si la latencia deja de importar (respuestas asincrónicas), activarlo es un cambio de una línea en `config/rag.yaml`. Con GPU o un reranker más chico, la latencia bajaría.
 
 ## ADR-052 — `structural` subdivide secciones a 590 caracteres para cumplir el mínimo de 20 chunks
@@ -200,8 +200,8 @@ Siguen vigentes en este repositorio. El texto completo está en el
 - **Decisión:** `chunking.structural.max_chars = 590`. Criterio fijado **antes de medir**: el mayor múltiplo de 10 que da al menos 20 chunks, para cambiar lo mínimo el diseño evaluado. Con 591 empiezan a salir 20 y con 600 se vuelve a 18. Solo se parten las dos secciones más largas de HR (*Licencias y Vacaciones* y *Licencias por Enfermedad y Ausentismo*), por líneas completas y repitiendo los encabezados. Las otras 16 secciones quedan idénticas. Resultado: 20 chunks de 164 a 580 caracteres.
 - **Alternativas:** un `max_chars` más bajo, con más margen (500 da 27 chunks), pero aleja más el diseño del que se midió; partir por párrafo siempre, que es otra estrategia y obligaba a repetir la comparación; elegir `fixed`, que cumple pero recupera bastante peor (0,802 contra 0,958).
 - **Efecto medido** (`hybrid`, k = 3, mismo dataset y criterio de ADR-040):
-  - **Retrieval** (`evals/results/retrieval_20261127T002855Z.json`): evidence_recall@3 0,982 → 0,958; MRR 0,897 → 0,873; precision@3 0,373 → 0,365. Se pierde q12: la oración *"Nubbix no descuenta haberes por licencias médicas..."* quedó sola en la última parte de su sección, sin la palabra "enfermedad", y no entra en el top 3.
-  - **Generación** (`evals/results/generation_20261127T003206Z.json`): groundedness 0,971 → 0,981; respuestas 100 % sostenidas 90,5 % → 92,9 %; citas a chunks relevantes 0,988 → 0,948; rechazo correcto 7/7 y 0 falsos rechazos, como antes. En q12 el modelo no inventa: responde lo que encontró y dice que no tiene el dato del descuento.
+  - **Retrieval** (`evals/rag/results/retrieval_20261127T002855Z.json`): evidence_recall@3 0,982 → 0,958; MRR 0,897 → 0,873; precision@3 0,373 → 0,365. Se pierde q12: la oración *"Nubbix no descuenta haberes por licencias médicas..."* quedó sola en la última parte de su sección, sin la palabra "enfermedad", y no entra en el top 3.
+  - **Generación** (`evals/rag/results/generation_20261127T003206Z.json`): groundedness 0,971 → 0,981; respuestas 100 % sostenidas 90,5 % → 92,9 %; citas a chunks relevantes 0,988 → 0,948; rechazo correcto 7/7 y 0 falsos rechazos, como antes. En q12 el modelo no inventa: responde lo que encontró y dice que no tiene el dato del descuento.
   - **ADR-049 se mantiene:** `structural` sigue muy por encima de `fixed` (0,958 contra 0,802, +0,156).
 - **Riesgo aceptado:** el mínimo se cumple justo (20). Si el corpus cambia y baja de 20, `tests/test_chunking.py` falla, porque ahora exige al menos 20 chunks en las dos estrategias y en la que usa el asistente.
-- **Consecuencias:** se reindexó `structural` y se regeneraron los chunks esperados del dataset con `python evals/dataset.py --write`. Las evidencias no cambiaron, así que la revisión humana sigue vigente (está atada a pregunta y evidencia, no a los ids de los chunks). Los capítulos 2 a 9 quedan como registro de lo medido con 18 chunks; el capítulo 10 documenta este cambio.
+- **Consecuencias:** se reindexó `structural` y se regeneraron los chunks esperados del dataset con `python evals/rag/dataset.py --write`. Las evidencias no cambiaron, así que la revisión humana sigue vigente (está atada a pregunta y evidencia, no a los ids de los chunks). Los capítulos 2 a 9 quedan como registro de lo medido con 18 chunks; el capítulo 10 documenta este cambio.

@@ -9,8 +9,8 @@ una misma regla (ADR-041):
     min(MIN_OVERLAP_CHARS, largo de la evidencia) caracteres.
 
 Uso:
-    python evals/dataset.py --write   # recalcula expected_chunks en el dataset
-    python evals/dataset.py --check   # falla si expected_chunks está desactualizado
+    python evals/rag/dataset.py --write   # recalcula expected_chunks en el dataset
+    python evals/rag/dataset.py --check   # falla si expected_chunks está desactualizado
 """
 
 from __future__ import annotations
@@ -23,13 +23,13 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from ingest.chunking import Chunk, chunk_corpus  # noqa: E402
 from ingest.loader import Document, load_corpus  # noqa: E402
 from src.config import REPO_ROOT, STRATEGIES, load_rag_config  # noqa: E402
 
-DATASET_PATH = REPO_ROOT / "evals" / "dataset.jsonl"
+DATASET_PATH = REPO_ROOT / "evals" / "rag" / "dataset.jsonl"
 MIN_OVERLAP_CHARS = 30
 TYPES = ("directa", "sinonimos", "termino_exacto", "distractor", "cruza_documentos", "fuera_de_alcance")
 
@@ -162,7 +162,7 @@ def load_dataset(path: Path = DATASET_PATH, *, require_labels: bool = True) -> l
         if stale:
             raise DatasetError(
                 f"expected_chunks desactualizado en {len(stale)} casos ({', '.join(stale[:5])}...): "
-                "corré python evals/dataset.py --write"
+                "corré python evals/rag/dataset.py --write"
             )
     return cases
 

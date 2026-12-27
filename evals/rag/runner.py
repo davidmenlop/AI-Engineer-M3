@@ -1,18 +1,18 @@
 """Suite de evals: mide retrieval y generación por separado.
 
 Retrieval (sin LLM ni claves): todas las estrategias x modos con el mismo dataset y k.
-    python evals/runner.py
-    python evals/runner.py --k 1 3 5 --modes hybrid
-    python evals/runner.py --modes hybrid --rerank        # con y sin cross-encoder (extra credit)
+    python evals/rag/runner.py
+    python evals/rag/runner.py --k 1 3 5 --modes hybrid
+    python evals/rag/runner.py --modes hybrid --rerank        # con y sin cross-encoder (extra credit)
 
 Generación (LLM + juez de groundedness), sobre una estrategia y modo:
-    python evals/runner.py --generation --strategy structural --provider anthropic
-    python evals/runner.py --generation --strategy fixed --provider anthropic --limit 5 --no-save
+    python evals/rag/runner.py --generation --strategy structural --provider anthropic
+    python evals/rag/runner.py --generation --strategy fixed --provider anthropic --limit 5 --no-save
 
 Tablas markdown a partir de resultados guardados:
-    python evals/runner.py --compare evals/results/*.json
+    python evals/rag/runner.py --compare evals/rag/results/*.json
 
-Cada corrida guardada en evals/results/ incluye el sha256 del dataset, del corpus y de
+Cada corrida guardada en evals/rag/results/ incluye el sha256 del dataset, del corpus y de
 los prompts, los parámetros de recuperación, el commit y si el árbol estaba limpio.
 """
 
@@ -29,11 +29,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from evals.dataset import Case, DatasetError, dataset_sha256, load_dataset  # noqa: E402
-from evals.judge import GroundednessJudge  # noqa: E402
-from evals.metrics import Span, mean, percentile, retrieval_scores  # noqa: E402
+from evals.rag.dataset import Case, DatasetError, dataset_sha256, load_dataset  # noqa: E402
+from evals.rag.judge import GroundednessJudge  # noqa: E402
+from evals.rag.metrics import Span, mean, percentile, retrieval_scores  # noqa: E402
 from ingest.loader import corpus_sha256, load_corpus  # noqa: E402
 from src.assistant import Assistant  # noqa: E402
 from src.config import (  # noqa: E402
@@ -54,7 +54,7 @@ from src.reranker import CrossEncoderReranker  # noqa: E402
 from src.retriever import Retriever  # noqa: E402
 from src.vector_store import IndexNotReady  # noqa: E402
 
-RESULTS_DIR = REPO_ROOT / "evals" / "results"
+RESULTS_DIR = REPO_ROOT / "evals" / "rag" / "results"
 RETRIEVAL_KEYS = ("precision", "recall", "evidence_recall", "complete", "hit", "mrr")
 logger = logging.getLogger("evals")
 
@@ -90,7 +90,7 @@ def check_labels(cases: list[Case], retriever: Retriever) -> None:
         if missing:
             raise DatasetError(
                 f"{case.id}: chunks esperados {missing} no están en el índice '{retriever.strategy}'. "
-                "Reindexá y corré python evals/dataset.py --write"
+                "Reindexá y corré python evals/rag/dataset.py --write"
             )
 
 
@@ -415,7 +415,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--rerank", action="store_true",
                         help="retrieval: agrega variantes con cross-encoder; generación: usa re-ranking")
     parser.add_argument("--limit", type=int, help="evaluar solo las primeras N preguntas (prueba rápida)")
-    parser.add_argument("--no-save", action="store_true", help="no guardar en evals/results/")
+    parser.add_argument("--no-save", action="store_true", help="no guardar en evals/rag/results/")
     return parser.parse_args(argv)
 
 

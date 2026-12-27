@@ -60,8 +60,8 @@ La regla sigue siendo la de M1: **ninguna decisión técnica se sostiene con int
 - Los bloques ` ```bash ` se ejecutan **desde la raíz del repositorio**, con el entorno activado.
 - Las referencias `src/retriever.py:113` significan *archivo:línea* del código vigente.
 - Una **Decisión** es un trade-off registrado también en el Apéndice A.
-- Los ids de pregunta (`q07`, `o02`) son los de `evals/dataset.jsonl`; los ids de chunk (`hr_policies.md_2`) dependen de la estrategia.
-- Los números de resultados salen de los archivos de `evals/results/` que se citan en cada tabla.
+- Los ids de pregunta (`q07`, `o02`) son los de `evals/rag/dataset.jsonl`; los ids de chunk (`hr_policies.md_2`) dependen de la estrategia.
+- Los números de resultados salen de los archivos de `evals/rag/results/` que se citan en cada tabla.
 
 ---
 

@@ -7,10 +7,10 @@ from __future__ import annotations
 
 from _runner import run
 
-from evals.dataset import DatasetError, Evidence, load_dataset, locate, read_rows, stale_cases, parse_rows
-from evals.judge import Verdict
-from evals.metrics import Span, covered_fraction, groundedness, percentile, retrieval_scores
-from evals.runner import diagnose
+from evals.rag.dataset import DatasetError, Evidence, load_dataset, locate, read_rows, stale_cases, parse_rows
+from evals.rag.judge import Verdict
+from evals.rag.metrics import Span, covered_fraction, groundedness, percentile, retrieval_scores
+from evals.rag.runner import diagnose
 from ingest.chunking import Chunk
 from ingest.loader import load_corpus
 from src.config import load_rag_config

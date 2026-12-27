@@ -56,7 +56,7 @@
 
 ## Evaluación
 
-**Golden dataset.** Conjunto de preguntas con su respuesta esperada y su evidencia etiquetada, contra el que se mide el sistema. Acá, 49 preguntas en `evals/dataset.jsonl`.
+**Golden dataset.** Conjunto de preguntas con su respuesta esperada y su evidencia etiquetada, contra el que se mide el sistema. Acá, 49 preguntas en `evals/rag/dataset.jsonl`.
 
 **Evidencia.** Fragmento literal del corpus que contiene la respuesta a una pregunta. Es independiente de la estrategia de chunking.
 
