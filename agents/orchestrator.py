@@ -306,11 +306,16 @@ def build_desk(
     checkpoints: bool = True,
     tickets: TicketClient | None = None,
     retriever: Retriever | None = None,
+    max_steps: int | None = None,
 ) -> Desk:
     """Arma el sistema con la configuración del repo. Sin ``provider_name`` usa el rol router."""
     settings = load_settings()
     rag = load_rag_config()
     config = load_desk_config()
+    if max_steps is not None:
+        if not 2 <= max_steps <= config.max_steps:
+            raise ValueError(f"--max-steps va de 2 a {config.max_steps}")
+        config = replace(config, max_steps=max_steps)
     limits = load_agent_limits()
     name, key = (provider_name, "default") if provider_name else role_defaults("router")
     provider = build_provider(name)
@@ -347,6 +352,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--email", help="empleado que consulta (@nubbix.com); la CLI no lo autentica")
     parser.add_argument("--action", help="id de la acción, si hay más de una pendiente")
     parser.add_argument("--provider", help="mock o anthropic (default: DEFAULT_PROVIDER)")
+    parser.add_argument("--max-steps", type=int, help="bajar el presupuesto de pasos, para ver un corte")
     parser.add_argument("--pretty", action="store_true", help="JSON indentado")
     args = parser.parse_args(argv)
     if not args.diagram and not args.email:
@@ -360,7 +366,7 @@ def main(argv: list[str] | None = None) -> int:
             print(build_desk("mock", checkpoints=False).diagram())
             return 0
         tracer = build_tracer()
-        desk = build_desk(args.provider or settings.default_provider, tracer=tracer)
+        desk = build_desk(args.provider or settings.default_provider, tracer=tracer, max_steps=args.max_steps)
         if args.query:
             result = desk.run(args.query, args.email)
         else:

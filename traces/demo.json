@@ -1,0 +1,52 @@
+[
+ {
+  "name": "01-hr",
+  "trace_id": "c2dce841cf154317b2821f49ff7a87a9",
+  "shows": "HR: cobertura de la prepaga"
+ },
+ {
+  "name": "02-it",
+  "trace_id": "75f315b768da46858ccf5e0f2021f87b",
+  "shows": "IT: clave de Google Workspace"
+ },
+ {
+  "name": "03-finance",
+  "trace_id": "9a71107cc19d4e329f008cce44da4159",
+  "shows": "Finance: compra de un software de USD 5.000"
+ },
+ {
+  "name": "04-cruza-dominios",
+  "trace_id": "6b40b63909654a87a2210c0ef94771ca",
+  "shows": "Cruza HR y Finance: dos especialistas en paralelo"
+ },
+ {
+  "name": "05-ticket-aprobado",
+  "trace_id": "77a66d05ff644a51959dc9e544f6cf1e",
+  "shows": "Crear un ticket: pausa, aprobación y creación por MCP"
+ },
+ {
+  "name": "06-ticket-rechazado",
+  "trace_id": "aaa27534f4d7460fb09d53e4a63059c0",
+  "shows": "Crear un ticket: pausa y rechazo"
+ },
+ {
+  "name": "07-estado-de-ticket",
+  "trace_id": "5264b5af16644dc59ac56d1c463b03e0",
+  "shows": "Consultar un ticket por MCP"
+ },
+ {
+  "name": "08-fuera-de-alcance",
+  "trace_id": "27b50669769b47b885cdeca1c87cdb57",
+  "shows": "Fuera de alcance: no llama a ningún especialista"
+ },
+ {
+  "name": "09-corte-max-pasos",
+  "trace_id": "8abf1bc8c1f14174a1c926e23366a4d8",
+  "shows": "Corte explícito por pasos (modelo mock, con --max-steps 2)"
+ },
+ {
+  "name": "10-fallo-ad1",
+  "trace_id": "5b3ede567afc42f6b717ba199bd2c925",
+  "shows": "El caso que falla en los evals (ad1, corrida 2)"
+ }
+]

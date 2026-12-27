@@ -1,0 +1,53 @@
+{
+ "name": "08-fuera-de-alcance",
+ "trace_id": "27b50669769b47b885cdeca1c87cdb57",
+ "shows": "Fuera de alcance: no llama a ningún especialista",
+ "observations": [
+  {
+   "id": "db576ab39f12e7c1",
+   "parent": "2a8e659e40c20e26",
+   "type": "AGENT",
+   "name": "nubbix-desk",
+   "start": "2026-12-27T22:11:48.949000+00:00",
+   "seconds": 0.648,
+   "level": "DEFAULT",
+   "status_message": "",
+   "model": "",
+   "usage": {},
+   "cost_usd": null,
+   "input": "¿Quién ganó el último Mundial de fútbol?",
+   "output": "Soy la mesa de ayuda interna de Nubbix y solo puedo ayudarte con temas de HR, IT y Finance de la empresa.",
+   "metadata": {
+    "pending": [],
+    "cost_usd": 7.55e-05,
+    "stop_reason": "fuera_de_alcance",
+    "steps": 1,
+    "tools_used": [],
+    "route": []
+   }
+  },
+  {
+   "id": "bea7d7b29c186234",
+   "parent": "db576ab39f12e7c1",
+   "type": "GENERATION",
+   "name": "router",
+   "start": "2026-12-27T22:11:48.950000+00:00",
+   "seconds": 0.646,
+   "level": "DEFAULT",
+   "status_message": "",
+   "model": "claude-haiku-5-5",
+   "usage": {
+    "input": 710,
+    "output": 9,
+    "total": 719
+   },
+   "cost_usd": 7.55e-05,
+   "input": "¿Quién ganó el último Mundial de fútbol?",
+   "output": {},
+   "metadata": {
+    "attempts": 1,
+    "prompt": "router_v1"
+   }
+  }
+ ]
+}

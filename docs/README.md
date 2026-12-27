@@ -6,8 +6,8 @@
 > con dos estrategias de chunking comparadas con datos y evals que separan
 > retrieval de generación.
 
-**Estado del manual:** v1.2, capítulos 0 a 10.
-**Última actualización:** 2026-11-26.
+**Estado del manual:** v2.0, capítulos 0 a 11.
+**Última actualización:** 2026-12-27.
 **Fuente de verdad:** el código del repositorio. Si el manual y el código difieren, gana el código; el manual se corrige en el mismo commit.
 
 ---
@@ -47,10 +47,12 @@ La regla sigue siendo la de M1: **ninguna decisión técnica se sostiene con int
 | [8: Decisión de chunking](08-fase-7-decision-chunking.md) | Fase 7 | Criterio previo, resultados completos, elección de `structural` | ✅ |
 | [9: Re-ranking](09-fase-8-reranking.md) | Fase 8 | Cross-encoder multilingüe, delta medido y costo en latencia (extra credit) | ✅ |
 | [10: Mínimo de 20 chunks](10-correccion-minimo-chunks.md) | Corrección | `structural` a 590 caracteres, nueva medición completa | ✅ |
+| [11: Loop a mano](11-loop-a-mano.md) | M3 | Nubbix Desk: loop de agente, cortes y manejo de errores. El resto de M3 está en el README y los ADR | ✅ |
 
 **Apéndices**
 
-- [A: Registro de decisiones (ADR)](apendice-a-decisiones.md), ADR-034 a ADR-052 (continúa la numeración de M1)
+- [A: Registro de decisiones (ADR)](apendice-a-decisiones.md), ADR-034 a ADR-059 (continúa la numeración de M1)
+- [README original de M2](m2-asistente-rag.md)
 - [B: Glosario](apendice-b-glosario.md)
 
 ---
