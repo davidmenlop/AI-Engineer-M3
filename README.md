@@ -4,6 +4,52 @@
 > M2. Los evals de M2 están en `evals/rag/`; el dataset de M3 es `evals/dataset.jsonl` y
 > sus reglas están en [`evals/ETIQUETADO.md`](evals/ETIQUETADO.md).
 
+## Nubbix Desk: grafo actual
+
+Agente único sobre LangGraph (`agents/graph_agent.py`), con las mismas reglas que el
+[loop a mano](docs/11-loop-a-mano.md). El diagrama sale del código, con
+`python -m agents.graph_agent --diagram`, y un test falla si deja de coincidir.
+
+```mermaid
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	limites(limites)
+	modelo(modelo)
+	tools(tools)
+	validar(validar)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> limites;
+	limites -. &nbsp;corte&nbsp; .-> __end__;
+	limites -. &nbsp;seguir&nbsp; .-> modelo;
+	modelo -. &nbsp;corte&nbsp; .-> __end__;
+	modelo -. &nbsp;pide tools&nbsp; .-> tools;
+	modelo -. &nbsp;responde&nbsp; .-> validar;
+	tools -. &nbsp;corte&nbsp; .-> __end__;
+	tools -. &nbsp;resultados&nbsp; .-> limites;
+	validar -. &nbsp;corte&nbsp; .-> __end__;
+	validar -. &nbsp;corregir&nbsp; .-> limites;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc
+```
+
+```bash
+python -m agents.graph_agent --provider anthropic --pretty --query "¿Cuándo se depositan los sueldos?"
+python -m agents.graph_agent --provider anthropic --resume <trace_id>   # retoma una consulta interrumpida
+```
+
+**Trazas:** con las variables `LANGFUSE_*` en `.env`, cada consulta es una traza en Langfuse
+con sus nodos, llamadas al modelo (tokens y costo) y tools. El `trace_id` de la respuesta es
+el de la traza, y la CLI muestra el enlace en stderr. Los emails se enmascaran antes de
+enviarse. Sin claves, todo funciona igual y no se envía nada.
+
+El estado de cada consulta, con su texto, se guarda en `data/checkpoints.sqlite`, fuera de Git.
+
 Chatbot que responde preguntas de los empleados de Nubbix con la documentación oficial
 de HR, IT y Finance, y cita los chunks que usó. Cada respuesta sale en JSON con el
 contrato `{user_question, system_answer, chunks_related}`.

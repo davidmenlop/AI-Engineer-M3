@@ -217,3 +217,24 @@ Siguen vigentes en este repositorio. El texto completo está en el
 - **Alternativas:** dejar que el modelo decida cuándo parar (no hay garantía de que pare); cortar en la primera repetición (pierde casos que se corrigen con un aviso); estimar el costo de la llamada antes de hacerla (más estricto, pero depende de adivinar los tokens de salida).
 - **Ajuste con el modelo real** (consultas `dev`, 5 repeticiones): ante "vacaciones con 3 años de antigüedad" recuperaba el fragmento correcto pero lo descartaba en 4 de 5 casos, porque el texto no menciona la antigüedad. Se agregó al prompt que una regla general alcanza si cubre el caso; pasó a 5 de 5. A cambio, los rechazos ya no siempre usan la frase fija, así que `no_info` se evalúa con el juez.
 - **Consecuencias:** el presupuesto puede excederse por una llamada, porque el costo se conoce después de hacerla. Si el modelo responde sin haber buscado nada, no se le exige cita, para permitir pedidos de aclaración: los evals tienen que mostrar si eso deja pasar datos inventados. El agente solo funciona con `anthropic` y `mock`; `openai` avisa que no soporta herramientas.
+
+## ADR-054 — El agente único pasa a LangGraph con las mismas reglas
+
+- **Fecha:** 2026-12-27
+- **Estado:** aceptada
+- **Contexto:** la consigna pide migrar el loop a mano a un grafo con estado tipado y checkpoints, y verificar que la trayectoria no cambie.
+- **Decisión:** `agents/graph_agent.py` tiene cuatro nodos (`limites`, `modelo`, `tools`, `validar`) y aristas condicionales. Comparte con el loop a mano la validación, los reintentos y los mensajes (`src/agent_common.py`); el control de flujo está escrito en cada uno. El estado se guarda en SQLite después de cada nodo, con el `trace_id` como identificador, y `--resume` retoma una consulta interrumpida.
+- **Qué aporta el framework:** persistencia y reanudación, el diagrama generado desde el código y, en las fases siguientes, paralelismo e interrupciones para confirmar acciones. **Qué no aporta:** los cortes y la clasificación de errores siguen siendo código propio. `recursion_limit` queda solo como red de seguridad.
+- **Tiempo máximo:** cuenta tiempo activo, sumado nodo a nodo, y no reloj de pared. Así la espera de una confirmación humana no agota la consulta.
+- **Alternativas:** el agente ReAct ya armado de LangGraph (menos código, pero sin control sobre los cortes por costo y por llamada repetida); `RetryPolicy` del framework (reintenta el nodo entero, incluidas las tools que ya funcionaron).
+- **Verificación:** 15 guiones con modelo falso dan el mismo historial, costo, pasos y `stop_reason` en ambos agentes. Con el modelo real, 3 corridas de las 10 consultas `dev` por agente: 30/30 terminan en `respuesta` en los dos, con costo promedio de USD 0,00052 a mano y 0,00050 en el grafo. Los pasos solo varían en `fa1` y `ni1`, por variación del modelo.
+- **Consecuencias:** el texto de la consulta queda en `data/checkpoints.sqlite`, a diferencia de las métricas, que solo guardan su sha256 (ADR-013). Es necesario para retomarla; el archivo está fuera de Git y no tiene borrado automático.
+
+## ADR-055 — Trazas en Langfuse, una por consulta y sin emails
+
+- **Fecha:** 2026-12-27
+- **Estado:** aceptada
+- **Decisión:** cada consulta es una traza cuyo id es el `trace_id` de la respuesta. Adentro van los nodos, cada llamada al modelo (entrada, salida, tokens, costo) y cada tool. Los cortes y errores quedan marcados con su nivel y motivo. Sin claves, el tracer no hace nada.
+- **Privacidad:** a diferencia de las métricas locales (ADR-013), la traza lleva el texto de la consulta: sin él no se puede reconstruir un fallo. Los emails se enmascaran antes de salir del proceso, salvo los canales públicos del corpus (`it@nubbix.com`). Otros datos personales que alguien escriba en la consulta **no** se detectan.
+- **Costo duplicado, detectado al verificar:** el SDK de Anthropic emite su propia observación por llamada y Langfuse la sumaba a la nuestra. Se exportan solo las propias.
+- **Alternativas:** el callback de LangChain para LangGraph (menos código, pero no conoce nuestros proveedores ni sus precios); instrumentación automática del SDK (no ve nodos, tools ni cortes).

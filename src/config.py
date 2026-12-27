@@ -47,6 +47,7 @@ class Settings:
     index_dir: Path
     models_dir: Path
     metrics_path: Path
+    checkpoints_path: Path
     log_level: str
 
 
@@ -148,6 +149,7 @@ def load_settings() -> Settings:
         index_dir=_repo_path(_env("INDEX_DIR", "data/index")),
         models_dir=_repo_path(_env("MODELS_DIR", "data/models")),
         metrics_path=_repo_path(_env("METRICS_PATH", "data/metrics.jsonl")),
+        checkpoints_path=_repo_path(_env("CHECKPOINTS_PATH", "data/checkpoints.sqlite")),
         log_level=log_level,
     )
 

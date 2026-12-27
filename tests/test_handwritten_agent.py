@@ -10,7 +10,8 @@ from types import SimpleNamespace
 
 from _runner import run
 
-from agents.handwritten_agent import FALLBACK_ANSWER, HandwrittenAgent
+from agents.handwritten_agent import HandwrittenAgent
+from src.agent_common import FALLBACK_ANSWER
 from src.config import AgentLimits, ModelConfig, load_agent_limits
 from src.prompts import load_prompt
 from src.providers.anthropic_provider import AnthropicProvider
@@ -56,7 +57,7 @@ class ScriptedProvider(LLMProvider):
 
 
 class Harness:
-    def __init__(self, *turns, tool_outcomes=(), limits: AgentLimits = LIMITS) -> None:
+    def __init__(self, *turns, tool_outcomes=(), limits: AgentLimits = LIMITS, build=HandwrittenAgent) -> None:
         self.now = 0.0
         self.sleeps: list[float] = []
         self.tool_calls: list[str] = []
@@ -72,7 +73,7 @@ class Harness:
             return ToolOutput("14 días corridos", ["hr_policies.md_0"])
 
         tool = Tool("search_knowledge", "busca", SearchArgs, search)
-        self.agent = HandwrittenAgent(
+        self.agent = build(
             self.provider, MODEL, PROMPT, [tool], limits,
             request_timeout_s=30, clock=lambda: self.now, sleep=self.sleeps.append,
         )  # fmt: skip

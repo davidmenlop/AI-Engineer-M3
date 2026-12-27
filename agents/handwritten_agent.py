@@ -32,7 +32,17 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from src.citations import extract_citations, is_refusal, normalize_text, unknown_citations
+from src.agent_common import (
+    FALLBACK_ANSWER,
+    REPEATED_CALL,
+    Stop,
+    answer_problem,
+    call_signature,
+    correction_message,
+    retry_transient,
+    tool_result,
+)
+from src.citations import is_refusal, normalize_text
 from src.config import (
     AgentLimits,
     ConfigError,
@@ -61,21 +71,6 @@ from src.vector_store import IndexNotReady
 
 logger = logging.getLogger("agent")
 DEFAULT_PROMPT = "single_agent_v1"
-FALLBACK_ANSWER = (
-    "No pude completar tu consulta de forma confiable. "
-    "Probá reformularla o escribí directamente a People, IT o Finance."
-)
-
-
-class Stop(Exception):
-    """Corte del loop. Lleva el stop_reason y, si terminó bien, la respuesta."""
-
-    def __init__(self, reason: str, answer: str | None = None, detail: str = "") -> None:
-        super().__init__(reason)
-        self.reason = reason
-        self.answer = answer
-        self.detail = detail
-
 
 @dataclass
 class State:
@@ -150,7 +145,7 @@ class HandwrittenAgent:
 
     def _check_repeated(self, call: ToolCall, state: State) -> bool:
         """True si es una repetición tolerada; corta si el modelo insiste."""
-        signature = f"{call.name}:{json.dumps(call.arguments, sort_keys=True, ensure_ascii=False)}"
+        signature = call_signature(call)
         repeats = state.seen_calls[signature]
         state.seen_calls[signature] += 1
         if repeats >= self._limits.max_repeated_calls:
@@ -160,16 +155,9 @@ class HandwrittenAgent:
     # ----------------------------------------------------- triage de errores
 
     def _with_retries(self, action: Callable[[], Any], transient: type[Exception], state: State) -> Any:
-        """Reintenta solo errores transitorios, con espera creciente y sin pasar el tiempo máximo."""
-        for attempt in range(self._limits.max_retries + 1):
-            try:
-                return action()
-            except transient as exc:
-                if attempt == self._limits.max_retries:
-                    raise
-                logger.warning("error transitorio (intento %d): %s", attempt + 1, exc)
-                self._sleep(self._limits.retry_backoff_s * 2**attempt)
-                self._check_time(state)
+        return retry_transient(
+            action, transient, self._limits, sleep=self._sleep, check_time=lambda: self._check_time(state)
+        )
 
     def _call_model(self, system: str, state: State) -> ChatResponse:
         def call() -> ChatResponse:
@@ -212,25 +200,25 @@ class HandwrittenAgent:
         """Ejecuta una tool y clasifica su error: informar al modelo, reintentar o abortar."""
         self._check_time(state)
         if self._check_repeated(call, state):
-            return _tool_result(call, "Ya hiciste esta misma llamada. Usá el resultado anterior o cambiá los argumentos.", True)
+            return tool_result(call, REPEATED_CALL, True)
         tool = self._tools.get(call.name)
         if tool is None:
-            return _tool_result(call, f"No existe la herramienta '{call.name}'. Disponibles: {sorted(self._tools)}", True)
+            return tool_result(call, f"No existe la herramienta '{call.name}'. Disponibles: {sorted(self._tools)}", True)
         state.tools_used.append(call.name)
         try:
             output: ToolOutput = self._with_retries(lambda: tool.invoke(call.arguments), ToolTransientError, state)
         except ToolInputError as exc:
             logger.info("tool=%s rechazó los argumentos: %s", call.name, exc)
-            return _tool_result(call, str(exc), True)
+            return tool_result(call, str(exc), True)
         except ToolTransientError as exc:
             logger.warning("tool=%s sigue fallando: %s", call.name, exc)
-            return _tool_result(call, f"La herramienta no está disponible en este momento: {exc}", True)
+            return tool_result(call, f"La herramienta no está disponible en este momento: {exc}", True)
         except Stop:
             raise
         except Exception as exc:  # ToolFatalError o un bug: seguir solo escondería el problema
             raise Stop("error_fatal", detail=f"{call.name}: {type(exc).__name__}: {exc}") from exc
         state.citable += [c for c in output.chunk_ids if c not in state.citable]
-        return _tool_result(call, output.content, False)
+        return tool_result(call, output.content, False)
 
     # ---------------------------------------------------- respuesta final
 
@@ -239,25 +227,11 @@ class HandwrittenAgent:
         answer = normalize_text(text)
         if answer and is_refusal(answer, self._prompt.refusal_text):
             raise Stop("respuesta", self._prompt.refusal_text)
-        problem = self._answer_problem(answer, state)
+        problem = answer_problem(answer, state.citable)
         if problem is None:
             raise Stop("respuesta", answer)
         logger.warning("respuesta rechazada: %s", problem)
-        state.messages.append(
-            {"role": "user", "content": f"Tu respuesta no cumplió las reglas: {problem}\nRespondé de nuevo corrigiendo eso."}
-        )
-
-    @staticmethod
-    def _answer_problem(answer: str, state: State) -> str | None:
-        if not answer:
-            return "está vacía."
-        cited = extract_citations(answer)
-        unknown = unknown_citations(cited, state.citable)
-        if unknown:
-            return f"citaste ids que no recuperaste: {unknown}. Ids válidos: {state.citable}."
-        if state.citable and not cited:
-            return "no tiene citas. Citá cada fragmento usado, o devolvé el texto fijo si no contienen la respuesta."
-        return None
+        state.messages.append(correction_message(problem))
 
     def _result(self, query: str, state: State, stop: Stop) -> DeskResponse:
         trace_id = uuid.uuid4().hex
@@ -274,10 +248,6 @@ class HandwrittenAgent:
             cost_usd=state.cost_usd,
             trace_id=trace_id,
         )
-
-
-def _tool_result(call: ToolCall, content: str, is_error: bool) -> dict[str, Any]:
-    return {"tool_call_id": call.id, "content": content, "is_error": is_error}
 
 
 def main(argv: list[str] | None = None) -> int:
