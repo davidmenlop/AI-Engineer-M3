@@ -14,6 +14,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
+from langgraph.errors import GraphInterrupt
+
 logger = logging.getLogger("tracing")
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 PUBLIC_EMAILS = {"it@nubbix.com"}
@@ -70,8 +72,15 @@ class LangfuseTracer(Tracer):
 
     @contextmanager
     def span(self, name: str, kind: str = "span", **fields: Any) -> Iterator[Any]:
+        waiting = None
         with self._client.start_as_current_observation(name=name, as_type=kind, **fields) as span:
-            yield span
+            try:
+                yield span
+            except GraphInterrupt as exc:  # pausa para confirmar: no es un error de la traza
+                span.update(status_message="espera la confirmación del empleado")
+                waiting = exc
+        if waiting is not None:
+            raise waiting
 
     def url(self, trace_id: str) -> str | None:
         return self._client.get_trace_url(trace_id=trace_id)

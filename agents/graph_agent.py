@@ -32,6 +32,7 @@ from typing import Annotated, Any, TypedDict
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import interrupt
 
 from src.agent_common import (
     FALLBACK_ANSWER,
@@ -40,6 +41,7 @@ from src.agent_common import (
     answer_problem,
     call_signature,
     correction_message,
+    invented_tickets,
     retry_transient,
     tool_result,
 )
@@ -67,21 +69,24 @@ from src.providers.base import (
 from src.providers.factory import build_provider
 from src.retriever import Retriever
 from src.schemas import DeskResponse
-from src.tools import Tool, ToolInputError, ToolTransientError, search_knowledge_tool
+from src.tools import Tool, ToolInputError, ToolSession, ToolTransientError, search_knowledge_tool
 from src.vector_store import IndexNotReady
 
 logger = logging.getLogger("graph")
 DEFAULT_PROMPT = "single_agent_v1"
-NODES_PER_STEP = 4  # limites -> modelo -> tools|validar, con margen
+NODES_PER_STEP = 5  # limites -> modelo -> confirmar -> tools, con margen
+REJECTED = "El empleado rechazó esta acción: no se ejecutó. Informalo y no vuelvas a intentarla."
 
 
 class AgentState(TypedDict):
     """Todo es serializable: el checkpointer lo guarda después de cada nodo."""
 
     query: str
+    session: dict[str, str]  # employee_email, key: los fija el sistema, no el modelo
     budget: dict[str, float]  # max_steps, max_cost_usd, timeout_s de esta corrida
     messages: Annotated[list[Message], operator.add]
     pending_calls: list[dict[str, Any]]
+    approvals: dict[str, bool]  # id de la llamada -> qué decidió el empleado
     draft: str
     steps: int
     prompt_tokens: int
@@ -132,11 +137,13 @@ class GraphAgent:
         graph = StateGraph(AgentState)
         graph.add_node("limites", self._node("limites", self._check_limits))
         graph.add_node("modelo", self._node("modelo", self._call_model))
+        graph.add_node("confirmar", self._node("confirmar", self._confirm))
         graph.add_node("tools", self._node("tools", self._run_tools))
         graph.add_node("validar", self._node("validar", self._validate))
         graph.add_edge(START, "limites")
         graph.add_conditional_edges("limites", _unless_stopped("seguir"), {"seguir": "modelo", "corte": END})
-        graph.add_conditional_edges("modelo", _after_model, {"pide tools": "tools", "responde": "validar", "corte": END})
+        graph.add_conditional_edges("modelo", _after_model, {"pide tools": "confirmar", "responde": "validar", "corte": END})
+        graph.add_edge("confirmar", "tools")
         graph.add_conditional_edges("tools", _unless_stopped("resultados"), {"resultados": "limites", "corte": END})
         graph.add_conditional_edges("validar", _unless_stopped("corregir"), {"corregir": "limites", "corte": END})
         return graph.compile(checkpointer=checkpointer)
@@ -238,12 +245,30 @@ class GraphAgent:
             "draft": turn.text,
         }
 
+    def _confirm(self, state: AgentState, update: Update, remaining: Callable[[], float]) -> None:
+        """Pausa el grafo por cada acción sensible. No ejecuta nada: al retomar, el nodo corre de nuevo.
+
+        Las llamadas inválidas o repetidas no se le muestran al empleado: ``tools`` las rechaza igual.
+        """
+        approvals: dict[str, bool] = {}
+        for raw in state["pending_calls"]:
+            call = ToolCall(**raw)
+            tool = self._tools.get(call.name)
+            if tool is None or tool.confirm is None or state["seen_calls"].get(call_signature(call)):
+                continue
+            try:
+                details = tool.confirm(tool.parse(call.arguments))
+            except ToolInputError:
+                continue
+            approvals[call.id] = interrupt({"action": call.name, "details": details}) is True
+        update["approvals"] = approvals
+
     def _run_tools(self, state: AgentState, update: Update, remaining: Callable[[], float]) -> None:
         seen = dict(state["seen_calls"])
         citable = list(state["citable"])
         update |= {"seen_calls": seen, "citable": citable, "tools_used": []}
         results = [
-            self._traced_call(ToolCall(**call), seen, citable, update["tools_used"], remaining)
+            self._traced_call(ToolCall(**call), state, seen, citable, update["tools_used"], remaining)
             for call in state["pending_calls"]
         ]
         update |= {"messages": [{"role": "tool", "results": results}], "pending_calls": []}
@@ -259,7 +284,13 @@ class GraphAgent:
             return result
 
     def _handle_call(
-        self, call: ToolCall, seen: dict[str, int], citable: list[str], used: list[str], remaining: Callable[[], float]
+        self,
+        call: ToolCall,
+        state: AgentState,
+        seen: dict[str, int],
+        citable: list[str],
+        used: list[str],
+        remaining: Callable[[], float],
     ) -> dict[str, Any]:
         _check_time(remaining)
         signature = call_signature(call)
@@ -272,9 +303,14 @@ class GraphAgent:
         tool = self._tools.get(call.name)
         if tool is None:
             return tool_result(call, f"No existe la herramienta '{call.name}'. Disponibles: {sorted(self._tools)}", True)
-        used.append(call.name)
+        session = ToolSession(state["session"]["employee_email"], f"{state['session']['key']}:{call.id}")
         try:
-            output = self._with_retries(lambda: tool.invoke(call.arguments), ToolTransientError, remaining)
+            if tool.confirm is not None:
+                tool.parse(call.arguments)
+                if state["approvals"].get(call.id) is not True:  # sin un sí explícito no se ejecuta
+                    return tool_result(call, REJECTED, True)
+            used.append(call.name)
+            output = self._with_retries(lambda: tool.invoke(call.arguments, session), ToolTransientError, remaining)
         except ToolInputError as exc:
             return tool_result(call, str(exc), True)
         except ToolTransientError as exc:
@@ -290,7 +326,12 @@ class GraphAgent:
         answer = normalize_text(state["draft"])
         if answer and is_refusal(answer, self._prompt.refusal_text):
             raise Stop("respuesta", self._prompt.refusal_text)
-        problem = answer_problem(answer, state["citable"])
+        acted = any(name != "search_knowledge" for name in state["tools_used"])
+        invented = invented_tickets(answer, state["messages"])
+        if invented:
+            problem = f"mencionaste tickets que ninguna herramienta devolvió: {invented}."
+        else:
+            problem = answer_problem(answer, state["citable"], needs_citation=not acted)
         if problem is None:
             raise Stop("respuesta", answer)
         update["messages"] = [correction_message(problem)]
@@ -308,15 +349,16 @@ class GraphAgent:
             raise ValueError("la consulta está vacía")
         return self._invoke(self._initial(query, self._limits), trace_id or uuid.uuid4().hex)
 
-    def run_nested(self, task: str, budget: AgentLimits) -> AgentState:
+    def run_nested(self, task: str, budget: AgentLimits, session: dict[str, str]) -> AgentState:
         """Corre como parte de otro grafo: hereda su checkpointer y su traza."""
         limit = NODES_PER_STEP * (budget.max_steps + 1)
-        return self.graph.invoke(self._initial(task, budget), {"recursion_limit": limit})
+        return self.graph.invoke(self._initial(task, budget, session), {"recursion_limit": limit})
 
-    def _initial(self, query: str, budget: AgentLimits) -> AgentState:
+    def _initial(self, query: str, budget: AgentLimits, session: dict[str, str] | None = None) -> AgentState:
         _, user = self._prompt.render(question=query)
         return {
             "query": query,
+            "session": session or {"employee_email": "", "key": ""},
             "budget": {
                 "max_steps": budget.max_steps,
                 "max_cost_usd": budget.max_cost_usd,
@@ -324,6 +366,7 @@ class GraphAgent:
             },
             "messages": [{"role": "user", "content": user}],
             "pending_calls": [],
+            "approvals": {},
             "draft": "",
             "steps": 0,
             "prompt_tokens": 0,

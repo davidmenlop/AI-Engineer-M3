@@ -37,6 +37,14 @@ class AgentRun(BaseModel):
     cost_usd: float
 
 
+class PendingAction(BaseModel):
+    """Acción que espera la confirmación del empleado."""
+
+    id: str
+    action: str
+    details: dict[str, str]
+
+
 class DeskResponse(BaseModel):
     """Salida de Nubbix Desk: la respuesta, la ruta que tomó el sistema y su costo."""
 
@@ -48,4 +56,5 @@ class DeskResponse(BaseModel):
     stop_reason: str
     cost_usd: float
     trace_id: str
+    pending: list[PendingAction] = []  # con stop_reason = espera_confirmacion
     agents: list[AgentRun] = []  # qué hizo cada especialista

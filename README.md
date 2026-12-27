@@ -41,12 +41,62 @@ graph TD;
 ```
 
 ```bash
-python -m agents.orchestrator --provider anthropic --pretty --query "Me caso en octubre: ¿cuántos días tengo y qué día cobro ese mes?"
+python -m agents.orchestrator --provider anthropic --email ana.perez@nubbix.com --pretty \
+  --query "Me caso en octubre: ¿cuántos días tengo y qué día cobro ese mes?"
 ```
 
 Cada especialista busca solo en el documento de su área: el filtro está en el código, no en
 el prompt. Si el router no logra una ruta válida, la consulta corta con `error_router` en
 vez de adivinar.
+
+### Tickets: server MCP propio
+
+`mcp_server/` corre como proceso separado y habla MCP por stdio. Los agentes lo lanzan
+solos; también se puede usar desde cualquier otro cliente con `python -m mcp_server.server`.
+
+| Tool | Qué hace | Qué elige el modelo | Qué fija el código |
+|---|---|---|---|
+| `create_ticket` | crea un ticket `OPEN` | la descripción | email de la sesión, categoría del especialista, clave de idempotencia |
+| `get_ticket_status` | devuelve un ticket propio | el id | email de la sesión |
+
+El server valida todo aunque el cliente ya lo haya hecho, y responde errores con código:
+`INVALID_INPUT`, `NOT_FOUND`, `STORAGE_ERROR` (se puede reintentar) o `INTERNAL_ERROR`. Un
+ticket ajeno responde `NOT_FOUND`, igual que uno inexistente.
+
+**Cambios al esquema de referencia:** `created_at`; `idempotency_key`, única por empleado,
+para que un reintento no duplique el ticket; y `CHECK` sobre `category` y `status`.
+
+```bash
+python -m mcp_server.store --seed evals/tickets_seed.jsonl     # tickets de ejemplo
+python -m agents.orchestrator --provider anthropic --email ana.perez@nubbix.com \
+  --query "¿En qué estado está mi ticket TICK-A1B2C3?"
+```
+
+### Confirmación antes de crear (human-in-the-loop)
+
+Crear un ticket pausa el grafo con `interrupt` y muestra qué se va a crear. En una terminal
+se responde ahí mismo; si no, la consulta queda guardada y se responde después, incluso
+desde otro proceso:
+
+```bash
+python -m agents.orchestrator --provider anthropic --email ana.perez@nubbix.com \
+  --query "Abrí un ticket: el monitor de mi escritorio parpadea y no puedo trabajar."
+python -m agents.orchestrator --provider anthropic --email ana.perez@nubbix.com --approve <trace_id>
+python -m agents.orchestrator --provider anthropic --email ana.perez@nubbix.com --reject <trace_id>
+```
+
+Corridas reales de esa consulta (campos principales):
+
+| | Respuesta | `tools_used` | Base |
+|---|---|---|---|
+| Pausa | "Antes de crear el ticket necesito que lo confirmes." (`espera_confirmacion`) | `[]` | sin cambios |
+| Aprobada | "Creé el ticket TICK-XDPEV6 a tu nombre para el área de IT, con estado OPEN…" | `["create_ticket"]` | 1 ticket nuevo |
+| Rechazada | "El ticket no se creó, porque rechazaste la confirmación…" | `[]` | sin cambios |
+
+Solo puede responder quien hizo la consulta, y solo un sí explícito ejecuta la acción.
+
+**Límite:** la CLI no autentica a nadie. `--email` hace de sesión: en producción tiene que
+venir del login, nunca de la consulta.
 
 ### Por dentro de cada especialista
 
@@ -65,14 +115,16 @@ graph TD;
 	__start__([<p>__start__</p>]):::first
 	limites(limites)
 	modelo(modelo)
+	confirmar(confirmar)
 	tools(tools)
 	validar(validar)
 	__end__([<p>__end__</p>]):::last
 	__start__ --> limites;
+	confirmar --> tools;
 	limites -. &nbsp;corte&nbsp; .-> __end__;
 	limites -. &nbsp;seguir&nbsp; .-> modelo;
 	modelo -. &nbsp;corte&nbsp; .-> __end__;
-	modelo -. &nbsp;pide tools&nbsp; .-> tools;
+	modelo -. &nbsp;pide tools&nbsp; .-> confirmar;
 	modelo -. &nbsp;responde&nbsp; .-> validar;
 	tools -. &nbsp;corte&nbsp; .-> __end__;
 	tools -. &nbsp;resultados&nbsp; .-> limites;

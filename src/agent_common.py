@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -16,6 +17,7 @@ FALLBACK_ANSWER = (
     "No pude completar tu consulta de forma confiable. "
     "Probá reformularla o escribí directamente a People, IT o Finance."
 )
+TICKET_ID = re.compile(r"TICK-[A-Z0-9]{6}")
 REPEATED_CALL = "Ya hiciste esta misma llamada. Usá el resultado anterior o cambiá los argumentos."
 
 
@@ -57,7 +59,13 @@ def tool_result(call: ToolCall, content: str, is_error: bool) -> dict[str, Any]:
     return {"tool_call_id": call.id, "content": content, "is_error": is_error}
 
 
-def answer_problem(answer: str, citable: list[str]) -> str | None:
+def invented_tickets(answer: str, messages: list[dict[str, Any]]) -> list[str]:
+    """Ids de ticket en la respuesta que no salieron de la consulta ni de una tool."""
+    seen = json.dumps([m for m in messages if m["role"] != "assistant"], ensure_ascii=False).upper()
+    return [t for t in dict.fromkeys(TICKET_ID.findall(answer)) if t not in seen]
+
+
+def answer_problem(answer: str, citable: list[str], *, needs_citation: bool = True) -> str | None:
     """Por qué la respuesta final no es aceptable, o None."""
     if not answer:
         return "está vacía."
@@ -65,7 +73,7 @@ def answer_problem(answer: str, citable: list[str]) -> str | None:
     unknown = unknown_citations(cited, citable)
     if unknown:
         return f"citaste ids que no recuperaste: {unknown}. Ids válidos: {citable}."
-    if citable and not cited:
+    if needs_citation and citable and not cited:
         return "no tiene citas. Citá cada fragmento usado, o devolvé el texto fijo si no contienen la respuesta."
     return None
 

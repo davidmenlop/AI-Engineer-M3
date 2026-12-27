@@ -25,6 +25,7 @@ from src.retriever import Retriever
 from src.router import Router
 from src.tools import SearchArgs, Tool, ToolOutput, search_knowledge_tool
 
+EMAIL = "ana.perez@nubbix.com"
 DOMAINS = ["HR", "IT", "Finance"]
 CONFIG = DeskConfig(max_steps=12, max_cost_usd=1.0, timeout_s=60, specialists={})
 SPECIALIST = load_prompt("specialist_v1", kind="agent")
@@ -77,7 +78,7 @@ class DeskHarness:
 
 def test_single_domain_goes_to_one_specialist_with_the_original_query():
     h = DeskHarness(routes(("IT", "reescrita por el router")))
-    result = h.desk.run("¿Cómo pido acceso a Jira?")
+    result = h.desk.run("¿Cómo pido acceso a Jira?", EMAIL)
     assert (result.route, result.answer, result.stop_reason) == (["IT"], "Respuesta de IT [it.md_0].", "respuesta")
     assert h.searches == ["IT"]
     assert result.agents[0].task == "¿Cómo pido acceso a Jira?"
@@ -86,7 +87,7 @@ def test_single_domain_goes_to_one_specialist_with_the_original_query():
 
 def test_cross_domain_merges_in_fixed_order_with_each_part():
     h = DeskHarness(routes(("Finance", "reintegro"), ("IT", "robo")))
-    result = h.desk.run("Me robaron la notebook, ¿qué hago y me reintegran los gastos?")
+    result = h.desk.run("Me robaron la notebook, ¿qué hago y me reintegran los gastos?", EMAIL)
     assert result.route == ["IT", "Finance"]
     assert result.answer == "IT: Respuesta de IT [it.md_0].\n\nFinance: Respuesta de Finance [finance.md_0]."
     seen = h.models["Finance"].histories[0][0]["content"]
@@ -103,19 +104,19 @@ def test_specialists_run_in_parallel():
         return turn
 
     h = DeskHarness(routes(("HR", "una parte"), ("IT", "otra parte")), scripts={d: [together(d)] for d in ("HR", "IT")})
-    assert h.desk.run("algo de HR e IT").stop_reason == "respuesta"
+    assert h.desk.run("algo de HR e IT", EMAIL).stop_reason == "respuesta"
 
 
 def test_out_of_scope_calls_no_specialist():
     h = DeskHarness(routes())
-    result = h.desk.run("¿Me recomendás un restaurante?")
+    result = h.desk.run("¿Me recomendás un restaurante?", EMAIL)
     assert (result.route, result.answer, result.stop_reason) == ([], OUT_OF_SCOPE, "fuera_de_alcance")
     assert h.searches == [] and result.steps == 1
 
 
 def test_unknown_domain_is_corrected():
     h = DeskHarness(routes(("Legal", "contrato")), routes(("HR", "contrato")))
-    result = h.desk.run("una consulta")
+    result = h.desk.run("una consulta", EMAIL)
     assert (result.route, result.steps) == (["HR"], 4)
     assert "Legal" in h.router.prompts[1]
 
@@ -123,13 +124,13 @@ def test_unknown_domain_is_corrected():
 def test_router_that_never_validates_stops_without_guessing():
     for bad in ("no es json", routes(("Legal", "contrato")), routes(("IT", "una"), ("IT", "otra")), '{"routes": "IT"}'):
         h = DeskHarness(bad)
-        result = h.desk.run("una consulta")
+        result = h.desk.run("una consulta", EMAIL)
         assert (result.stop_reason, result.route, result.answer) == ("error_router", [], FALLBACK_ANSWER)
         assert h.searches == []
 
 
 def test_fatal_provider_error_in_router_stops():
-    assert DeskHarness(ProviderFatalError("401")).desk.run("una consulta").stop_reason == "error_fatal"
+    assert DeskHarness(ProviderFatalError("401")).desk.run("una consulta", EMAIL).stop_reason == "error_fatal"
 
 
 # ------------------------------------------------------------------ presupuesto
@@ -145,7 +146,7 @@ def test_budget_is_shared_between_specialists():
         scripts={"HR": endless("a"), "IT": endless("b")},
         config=replace(CONFIG, max_steps=6),
     )
-    result = h.desk.run("consulta que no termina")
+    result = h.desk.run("consulta que no termina", EMAIL)
     assert [a.steps for a in result.agents] == [2, 2]
     assert (result.stop_reason, result.steps) == ("max_pasos", 5)
 
@@ -154,7 +155,7 @@ def test_one_failing_specialist_does_not_hide_the_other():
     h = DeskHarness(
         routes(("HR", "una parte"), ("IT", "otra parte")), scripts={"IT": [ProviderFatalError("401")]}
     )
-    result = h.desk.run("dos partes")
+    result = h.desk.run("dos partes", EMAIL)
     assert result.stop_reason == "error_fatal"
     assert "Respuesta de HR" in result.answer and FALLBACK_ANSWER in result.answer
 
@@ -180,7 +181,7 @@ def test_checkpoints_keep_the_final_state():
     with tempfile.TemporaryDirectory() as folder:
         saver = open_checkpointer(Path(folder) / "c.sqlite")
         h = DeskHarness(routes(("HR", "una parte"), ("IT", "otra parte")), checkpointer=saver)
-        h.desk.run("dos partes", trace_id="t1")
+        h.desk.run("dos partes", EMAIL, trace_id="t1")
         saved = h.desk.graph.get_state({"configurable": {"thread_id": "t1"}}).values
         saver.conn.close()
     assert saved["stop_reason"] == "respuesta" and len(saved["results"]) == 2

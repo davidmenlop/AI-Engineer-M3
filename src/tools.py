@@ -45,23 +45,41 @@ class ToolOutput:
 
 
 @dataclass(frozen=True)
+class ToolSession:
+    """Lo que la tool sabe y el modelo no elige."""
+
+    employee_email: str
+    call_key: str  # única por llamada, estable si se reintenta o se retoma
+
+
+@dataclass(frozen=True)
 class Tool:
     name: str
     description: str
     args_model: type[BaseModel]
-    run: Callable[[Any], ToolOutput]
+    run: Callable[..., ToolOutput]
+    with_session: bool = False  # run(args, session) en vez de run(args)
+    # Acción sensible: arma lo que se le muestra al empleado antes de ejecutarla.
+    confirm: Callable[[Any], dict[str, Any]] | None = None
 
     @property
     def spec(self) -> ToolSpec:
         return ToolSpec(self.name, self.description, self.args_model.model_json_schema())
 
-    def invoke(self, arguments: dict[str, Any]) -> ToolOutput:
+    def parse(self, arguments: dict[str, Any]) -> BaseModel:
         try:
-            args = self.args_model.model_validate(arguments)
+            return self.args_model.model_validate(arguments)
         except ValidationError as exc:
             problems = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors())
             raise ToolInputError(f"argumentos inválidos: {problems}") from exc
-        return self.run(args)
+
+    def invoke(self, arguments: dict[str, Any], session: ToolSession | None = None) -> ToolOutput:
+        args = self.parse(arguments)
+        if not self.with_session:
+            return self.run(args)
+        if session is None or not session.employee_email:
+            raise ToolFatalError(f"{self.name} necesita saber qué empleado consulta")
+        return self.run(args, session)
 
 
 class SearchArgs(BaseModel):

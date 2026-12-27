@@ -18,12 +18,14 @@ from src.providers.base import ChatResponse, LLMProvider, LLMResponse, Message, 
 QUESTION = re.compile(r"<pregunta>\s*(.*?)\s*</pregunta>", re.DOTALL)
 FRAGMENT = re.compile(r'<fragmento id="([^"]+)"[^>]*>\s*(.*?)\s*</fragmento>', re.DOTALL)
 REFUSAL = re.compile(r"respondé exactamente con este texto y\s+nada más, sin citas:\s*\n\s*(.+?)\n", re.DOTALL)
+TICKET_ID = re.compile(r"TICK-\w+")
+CREATE = re.compile(r"\b(cre|abr|gener|carg)\w*\b.*\bticket\b", re.IGNORECASE | re.DOTALL)
 SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
 
 
 ROUTER_KEYWORDS = {
     "HR": "vacaciones licencia enfermedad cumpleaños prepaga feriado estipendio",
-    "IT": "ticket notebook contraseña clave vpn acceso mfa mail github",
+    "IT": "ticket tick notebook contraseña clave vpn acceso mfa mail github",
     "Finance": "gastos rendición reintegro sueldo bono factura compra",
 }
 
@@ -80,7 +82,15 @@ class MockProvider(LLMProvider):
         match = QUESTION.search(user)
         question = match.group(1) if match else user
         text, calls = "", []
-        if not results and any(t.name == "search_knowledge" for t in tools):
+        names = {t.name for t in tools}
+        ticket = TICKET_ID.search(question)
+        if "get_ticket_status" in names and ticket and not results:
+            calls = [ToolCall("mock_1", "get_ticket_status", {"ticket_id": ticket[0]})]
+        elif "create_ticket" in names and CREATE.search(question) and not results:
+            calls = [ToolCall("mock_1", "create_ticket", {"description": question})]
+        elif results and (ticket or CREATE.search(question)):
+            text = results[-1]
+        elif not results and any(t.name == "search_knowledge" for t in tools):
             calls = [ToolCall("mock_1", "search_knowledge", {"query": question})]
         else:
             text = self._answer(system, "\n".join([user, *results]))

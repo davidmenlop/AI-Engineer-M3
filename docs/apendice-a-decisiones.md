@@ -251,3 +251,27 @@ Siguen vigentes en este repositorio. El texto completo está en el
 - **Efecto de filtrar por documento** (preguntas de M2, k = 3, evidencias por documento): evidence_recall 0,944 → 0,981. Recupera evidencia de q29 y q42, que cruzan documentos, porque los fragmentos de otras áreas ya no ocupan lugar. Supone que el router eligió bien.
 - **Alternativas:** clasificar por palabras clave (gratis, pero "comprar un software" iría a IT); un supervisor que decide en cada vuelta (más flexible, con más pasos y costo); merge con LLM (mejor redacción, con costo y riesgo de alterar datos).
 - **Consecuencias:** toda consulta paga la llamada del router. Un error del router no se recupera: el especialista equivocado no tiene acceso a la respuesta.
+
+## ADR-057 — Server MCP de tickets por stdio, que no confía en su cliente
+
+- **Fecha:** 2026-12-27
+- **Estado:** aceptada
+- **Transporte:** stdio. El server es un proceso aparte que lanza el cliente, sin puertos ni servicios que levantar. No recibe las claves de API: solo variables básicas y la ruta de la base.
+- **Validación en el server:** formato y dominio del email, categoría, formato del id, largo y caracteres de la descripción. Los parámetros se declaran sin tipo en el protocolo a propósito: así cualquier dato inválido devuelve nuestro código de error y no el texto del framework. Excepción: si falta un argumento obligatorio, el error lo arma el framework.
+- **Errores:** `NOT_FOUND` e `INVALID_INPUT` se le informan al modelo; `STORAGE_ERROR` y la caída del server se reintentan; el resto aborta. Los mensajes no exponen rutas ni detalles internos.
+- **Permisos mínimos:** el modelo no puede elegir el email ni la categoría, porque no son argumentos de sus tools. Un ticket ajeno responde igual que uno inexistente.
+- **Idempotencia:** la clave es traza + especialista + llamada. Si el proceso muere con el ticket ya creado, retomar devuelve el mismo.
+- **Respuestas:** además de las citas, se rechaza una respuesta que mencione un id de ticket que ninguna tool devolvió.
+- **Alternativas:** HTTP (permite autenticar y compartir el server, pero hay que levantarlo aparte); que los agentes escriban en SQLite directo (más simple, sin frontera que valide).
+- **Límite:** por stdio no hay autenticación. El server confía en el email que le pasa quien lo lanzó.
+
+## ADR-058 — Crear un ticket requiere confirmación, y la impone el grafo
+
+- **Fecha:** 2026-12-27
+- **Estado:** aceptada
+- **Decisión:** el nodo `confirmar` pausa con `interrupt` antes de `tools`. Muestra la categoría y la descripción exactas que se van a guardar. `tools` no ejecuta una acción sensible sin un `True` explícito para esa llamada, así que ni el modelo ni un pedido de "no me pidas confirmación" pueden saltárselo.
+- **Por qué un nodo aparte:** al retomar, LangGraph vuelve a correr el nodo pausado desde el principio. Este no tiene efectos, así que repetirlo no llama de nuevo al modelo ni crea nada.
+- **Quién responde:** solo el email que hizo la consulta. Las llamadas con argumentos inválidos no se le muestran: se le devuelven al modelo.
+- **Efecto medido** (consultas `dev`, 3 corridas): `cr1` pidió confirmación y creó exactamente un ticket en 3 de 3; ninguna otra consulta pidió confirmación ni creó tickets. La pausa no agrega llamadas al modelo.
+- **Alternativas:** pedir la confirmación desde el prompt (el modelo puede olvidarla o darla por hecha); confirmar también las consultas de estado (solo leen).
+- **Consecuencias:** la descripción la redacta el modelo y a veces agrega algo menor ("en su dispositivo"). La confirmación es también el momento de detectarlo. Las consultas sin responder quedan en la base de checkpoints y no vencen.
