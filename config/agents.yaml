@@ -1,0 +1,9 @@
+# Stopping rules por consulta (ADR-053). Las aplica el código, no el modelo.
+limits:
+  max_steps: 6            # llamadas al modelo; un caso normal usa 2 o 3
+  max_cost_usd: 0.005     # se revisa antes de cada llamada: puede excederse por una, no más
+  timeout_s: 60           # tiempo total de la consulta
+  max_repeated_calls: 2   # repeticiones de la misma tool con los mismos argumentos: la
+                          # primera se le avisa al modelo sin ejecutarla, la segunda corta
+  max_retries: 2          # reintentos ante errores transitorios (proveedor o tool)
+  retry_backoff_s: 0.5    # espera antes del reintento; se duplica cada vez

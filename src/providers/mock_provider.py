@@ -12,7 +12,7 @@ import math
 import re
 
 from src.lexical import tokenize
-from src.providers.base import LLMProvider, LLMResponse
+from src.providers.base import ChatResponse, LLMProvider, LLMResponse, Message, ToolCall, ToolSpec
 
 QUESTION = re.compile(r"<pregunta>\s*(.*?)\s*</pregunta>", re.DOTALL)
 FRAGMENT = re.compile(r'<fragmento id="([^"]+)"[^>]*>\s*(.*?)\s*</fragmento>', re.DOTALL)
@@ -40,6 +40,38 @@ class MockProvider(LLMProvider):
             prompt_tokens=math.ceil(len(system + user) / 4),
             completion_tokens=math.ceil(len(text) / 4),
             token_source="estimated",
+        )
+
+    def chat(
+        self,
+        system: str,
+        messages: list[Message],
+        tools: list[ToolSpec],
+        *,
+        model: str,
+        temperature: float | None,
+        max_tokens: int,
+        timeout_s: float,
+        effort: str | None = None,
+    ) -> ChatResponse:
+        """Trayectoria fija: buscar una vez y responder con lo encontrado."""
+        user = str(messages[0]["content"])
+        results = [r["content"] for m in messages if m["role"] == "tool" for r in m["results"]]
+        match = QUESTION.search(user)
+        question = match.group(1) if match else user
+        text, calls = "", []
+        if not results and any(t.name == "search_knowledge" for t in tools):
+            calls = [ToolCall("mock_1", "search_knowledge", {"query": question})]
+        else:
+            text = self._answer(system, "\n".join([user, *results]))
+        return ChatResponse(
+            text=text,
+            tool_calls=calls,
+            truncated=False,
+            prompt_tokens=math.ceil(len(system + user + "".join(results)) / 4),
+            completion_tokens=math.ceil(len(text) / 4),
+            token_source="estimated",
+            message={"role": "assistant", "content": text or "(uso de herramienta)"},
         )
 
     @staticmethod

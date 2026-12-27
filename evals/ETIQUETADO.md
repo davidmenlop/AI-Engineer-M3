@@ -47,6 +47,10 @@ medición, hay que registrarlo como decisión y volver a medir.
   y "obligatoria" (`it4`), y repetir "tres años" de la pregunta alcanza en `it6`. Los
   fallos de texto y de juez se informan por separado. Si el juez no da un veredicto
   válido, el caso no cuenta como éxito y se informa como "sin veredicto".
+- **Casos `no_info`**: también los evalúa el juez. Son correctos si la respuesta admite que
+  eso no está documentado y no inventa un trámite, un dato ni un contacto. No se comparan
+  con la frase fija de rechazo: aportar un dato relacionado que sí está documentado, con
+  su cita, no es un error.
 - **Control del juez**: antes de usarlo debe rechazar respuestas incorrectas escritas a
   mano que pasan la comprobación de texto, y aceptar sus versiones correctas.
 - **Costo del juez**: se informa aparte; no es parte del costo por consulta.

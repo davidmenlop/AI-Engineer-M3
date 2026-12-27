@@ -15,11 +15,15 @@ from typing import Any
 import anthropic
 
 from src.providers.base import (
+    ChatResponse,
     LLMProvider,
     LLMResponse,
+    Message,
     ProviderError,
     ProviderFatalError,
     ProviderUnavailable,
+    ToolCall,
+    ToolSpec,
 )
 
 ENV_KEY = "ANTHROPIC_API_KEY"
@@ -66,6 +70,57 @@ class AnthropicProvider(LLMProvider):
         timeout_s: float,
         effort: str | None = None,
     ) -> LLMResponse:
+        message = self._create(
+            system, [{"role": "user", "content": user}],
+            model=model, temperature=temperature, max_tokens=max_tokens, timeout_s=timeout_s, effort=effort,
+        )
+        return LLMResponse(
+            text=_text(message),
+            prompt_tokens=message.usage.input_tokens,
+            completion_tokens=message.usage.output_tokens,
+            token_source="api",
+        )
+
+    def chat(
+        self,
+        system: str,
+        messages: list[Message],
+        tools: list[ToolSpec],
+        *,
+        model: str,
+        temperature: float | None,
+        max_tokens: int,
+        timeout_s: float,
+        effort: str | None = None,
+    ) -> ChatResponse:
+        message = self._create(
+            system, [_to_api(m) for m in messages],
+            model=model, temperature=temperature, max_tokens=max_tokens, timeout_s=timeout_s, effort=effort,
+            tools=[{"name": t.name, "description": t.description, "input_schema": t.input_schema} for t in tools],
+        )
+        blocks = [b.model_dump(mode="json", exclude_none=True) for b in message.content]
+        return ChatResponse(
+            text=_text(message),
+            tool_calls=[ToolCall(b.id, b.name, dict(b.input)) for b in message.content if b.type == "tool_use"],
+            truncated=message.stop_reason == "max_tokens",
+            prompt_tokens=message.usage.input_tokens,
+            completion_tokens=message.usage.output_tokens,
+            token_source="api",
+            message={"role": "assistant", "content": blocks} if blocks else None,
+        )
+
+    def _create(
+        self,
+        system: str,
+        messages: list[dict[str, Any]],
+        *,
+        model: str,
+        temperature: float | None,
+        max_tokens: int,
+        timeout_s: float,
+        effort: str | None,
+        tools: list[dict[str, Any]] | None = None,
+    ) -> Any:
         if temperature is not None:
             raise ProviderFatalError(
                 "la API de Anthropic (versión 2026-10-21) rechaza 'temperature' en todos "
@@ -74,14 +129,16 @@ class AnthropicProvider(LLMProvider):
         params: dict[str, Any] = {
             "model": model,
             "system": system,
-            "messages": [{"role": "user", "content": user}],
+            "messages": messages,
             "max_tokens": max_tokens,
             "timeout": timeout_s,
         }
         if effort is not None:
             params["output_config"] = {"effort": effort}
+        if tools:
+            params["tools"] = tools
         try:
-            message = self._client.messages.create(**params)
+            return self._client.messages.create(**params)
         except FATAL as exc:
             raise ProviderFatalError(_short(exc)) from exc
         except RETRYABLE as exc:
@@ -91,13 +148,26 @@ class AnthropicProvider(LLMProvider):
                 raise ProviderError(_short(exc)) from exc
             raise ProviderFatalError(_short(exc)) from exc
 
-        text = "".join(block.text for block in message.content if block.type == "text")
-        return LLMResponse(
-            text=text,
-            prompt_tokens=message.usage.input_tokens,
-            completion_tokens=message.usage.output_tokens,
-            token_source="api",
-        )
+
+def _text(message: Any) -> str:
+    return "".join(block.text for block in message.content if block.type == "text")
+
+
+def _to_api(message: Message) -> dict[str, Any]:
+    if message["role"] != "tool":
+        return message
+    return {
+        "role": "user",
+        "content": [
+            {
+                "type": "tool_result",
+                "tool_use_id": r["tool_call_id"],
+                "content": r["content"],
+                "is_error": r["is_error"],
+            }
+            for r in message["results"]
+        ],
+    }
 
 
 def _short(exc: Exception) -> str:

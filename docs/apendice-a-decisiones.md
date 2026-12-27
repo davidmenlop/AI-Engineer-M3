@@ -205,3 +205,15 @@ Siguen vigentes en este repositorio. El texto completo está en el
   - **ADR-049 se mantiene:** `structural` sigue muy por encima de `fixed` (0,958 contra 0,802, +0,156).
 - **Riesgo aceptado:** el mínimo se cumple justo (20). Si el corpus cambia y baja de 20, `tests/test_chunking.py` falla, porque ahora exige al menos 20 chunks en las dos estrategias y en la que usa el asistente.
 - **Consecuencias:** se reindexó `structural` y se regeneraron los chunks esperados del dataset con `python evals/rag/dataset.py --write`. Las evidencias no cambiaron, así que la revisión humana sigue vigente (está atada a pregunta y evidencia, no a los ids de los chunks). Los capítulos 2 a 9 quedan como registro de lo medido con 18 chunks; el capítulo 10 documenta este cambio.
+
+## ADR-053 — Loop a mano: el código decide cuándo parar y qué hacer con cada error
+
+- **Fecha:** 2026-12-27
+- **Estado:** aceptada; los valores de los límites son iniciales, todavía sin medir
+- **Contexto:** primer agente de Nubbix Desk (M3), sin framework, en `agents/handwritten_agent.py`. Usa todo el corpus y servirá de referencia contra el sistema multi-agente.
+- **Decisión sobre los cortes:** un paso es una llamada al modelo. Antes de cada una se revisan pasos (6), costo (USD 0,005) y tiempo (60 s). Una llamada idéntica a una tool no se vuelve a ejecutar: la primera repetición se le avisa al modelo y la segunda corta. Cada final tiene su `stop_reason`, y los valores están en `config/agents.yaml`.
+- **Decisión sobre los errores:** el tipo decide. Los transitorios (429, 5xx, tool ocupada) los reintenta el código con espera creciente, sin gastar pasos. Los argumentos inválidos, una tool inexistente o una tool que sigue caída se le informan al modelo. Una clave inválida, un índice roto o un bug abortan la consulta.
+- **Respuesta final:** se rechaza si está vacía, cita un fragmento que no recuperó o buscó y no citó nada. El modelo recibe el motivo y corregir gasta un paso, así que también está acotado.
+- **Alternativas:** dejar que el modelo decida cuándo parar (no hay garantía de que pare); cortar en la primera repetición (pierde casos que se corrigen con un aviso); estimar el costo de la llamada antes de hacerla (más estricto, pero depende de adivinar los tokens de salida).
+- **Ajuste con el modelo real** (consultas `dev`, 5 repeticiones): ante "vacaciones con 3 años de antigüedad" recuperaba el fragmento correcto pero lo descartaba en 4 de 5 casos, porque el texto no menciona la antigüedad. Se agregó al prompt que una regla general alcanza si cubre el caso; pasó a 5 de 5. A cambio, los rechazos ya no siempre usan la frase fija, así que `no_info` se evalúa con el juez.
+- **Consecuencias:** el presupuesto puede excederse por una llamada, porque el costo se conoce después de hacerla. Si el modelo responde sin haber buscado nada, no se le exige cita, para permitir pedidos de aclaración: los evals tienen que mostrar si eso deja pasar datos inventados. El agente solo funciona con `anthropic` y `mock`; `openai` avisa que no soporta herramientas.

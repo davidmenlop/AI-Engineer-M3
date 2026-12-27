@@ -17,6 +17,7 @@ from dotenv import load_dotenv
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PROVIDERS_FILE = REPO_ROOT / "config" / "providers.yaml"
 RAG_FILE = REPO_ROOT / "config" / "rag.yaml"
+AGENTS_FILE = REPO_ROOT / "config" / "agents.yaml"
 
 DEFAULT_MODEL_KEY = "default"
 EFFORT_LEVELS = {"low", "medium", "high", "xhigh", "max"}
@@ -196,6 +197,38 @@ def load_rag_config() -> RagConfig:
     if config.retrieval.default_strategy not in STRATEGIES:
         raise ConfigError(f"retrieval.default_strategy debe ser una de {STRATEGIES}")
     return config
+
+
+@dataclass(frozen=True)
+class AgentLimits:
+    """Stopping rules de una consulta. Las aplica el código, no el modelo."""
+
+    max_steps: int
+    max_cost_usd: float
+    timeout_s: float
+    max_repeated_calls: int
+    max_retries: int
+    retry_backoff_s: float
+
+
+def load_agent_limits() -> AgentLimits:
+    raw = _read_yaml(AGENTS_FILE).get("limits")
+    try:
+        limits = AgentLimits(
+            max_steps=int(raw["max_steps"]),
+            max_cost_usd=float(raw["max_cost_usd"]),
+            timeout_s=float(raw["timeout_s"]),
+            max_repeated_calls=int(raw["max_repeated_calls"]),
+            max_retries=int(raw["max_retries"]),
+            retry_backoff_s=float(raw["retry_backoff_s"]),
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ConfigError(f"agents.yaml: límites incompletos o no numéricos ({exc})") from exc
+    if min(limits.max_steps, limits.max_cost_usd, limits.timeout_s, limits.max_repeated_calls) <= 0:
+        raise ConfigError("agents.yaml: los límites deben ser mayores que cero")
+    if limits.max_retries < 0 or limits.retry_backoff_s < 0:
+        raise ConfigError("agents.yaml: max_retries y retry_backoff_s no pueden ser negativos")
+    return limits
 
 
 def role_defaults(role: str) -> tuple[str, str]:

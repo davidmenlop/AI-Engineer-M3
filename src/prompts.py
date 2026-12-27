@@ -1,10 +1,11 @@
 """Carga de prompts versionados desde prompts/<nombre>.yaml.
 
 Un prompt es inmutable una vez evaluado: cambiarlo significa crear una versión nueva
-(heredado de M1, ADR-020). Hay dos tipos, cada uno con sus marcadores obligatorios:
+(heredado de M1, ADR-020). Hay tres tipos, cada uno con sus marcadores obligatorios:
 
 - generation: user_template con {question} y {context}; clave refusal_text.
 - judge:      user_template con {question}, {answer} y {context}.
+- agent:      user_template con {question}; clave refusal_text. El contexto llega por tools.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ REQUIRED_KEYS = ("version", "kind", "description", "system", "user_template")
 PLACEHOLDERS = {
     "generation": ("{question}", "{context}"),
     "judge": ("{question}", "{answer}", "{context}"),
+    "agent": ("{question}",),
 }
 
 
@@ -79,9 +81,9 @@ def load_prompt(name: str, prompts_dir: Path = PROMPTS_DIR, kind: str | None = N
     absent = [p for p in PLACEHOLDERS[spec.kind] if p not in spec.user_template]
     if absent:
         raise PromptError(f"{path.name}: el user_template debe contener {absent}")
-    if spec.kind == "generation":
+    if spec.kind in ("generation", "agent"):
         if not spec.refusal_text:
-            raise PromptError(f"{path.name}: un prompt de generación necesita refusal_text")
+            raise PromptError(f"{path.name}: un prompt de tipo {spec.kind} necesita refusal_text")
         if "{refusal_text}" not in spec.system:
             raise PromptError(f"{path.name}: el system debe contener {{refusal_text}}")
     return spec

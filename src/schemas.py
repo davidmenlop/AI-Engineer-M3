@@ -25,3 +25,16 @@ class AssistResponse(BaseModel):
     chunks_related: list[ChunkRelated] = Field(
         description="solo los chunks citados en la respuesta, en orden de recuperación; vacío si rechaza"
     )
+
+
+class DeskResponse(BaseModel):
+    """Salida de Nubbix Desk: la respuesta, la ruta que tomó el sistema y su costo."""
+
+    query: str
+    route: list[str] | None  # None: el agente único no rutea
+    answer: str
+    tools_used: list[str]
+    steps: int
+    stop_reason: str
+    cost_usd: float
+    trace_id: str
