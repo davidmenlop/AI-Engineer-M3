@@ -19,7 +19,7 @@ import sys
 import threading
 from concurrent.futures import Future
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from mcp import Client, StdioServerParameters
 from pydantic import BaseModel, ConfigDict, Field
@@ -117,13 +117,20 @@ class CreateArgs(BaseModel):
     )
 
 
+class CreateAnyArgs(CreateArgs):
+    category: Literal["HR", "IT", "Finance"] = Field(description="Área del problema; si no se sabe, IT")
+
+
 def _as_output(ticket: dict[str, Any], prefix: str) -> ToolOutput:
     shown = {k: ticket[k] for k in ("ticket_id", "category", "status", "description")}
     return ToolOutput(f"{prefix}: {json.dumps(shown, ensure_ascii=False)}")
 
 
-def ticket_tools(client: TicketClient, category: str) -> list[Tool]:
-    """Las tools de tickets de un especialista. Solo puede crear en su propia categoría."""
+def ticket_tools(client: TicketClient, category: str | None) -> list[Tool]:
+    """Las tools de tickets de un especialista. Solo puede crear en su propia categoría.
+
+    Con ``category=None`` la elige el modelo: es el caso del agente único de los evals.
+    """
 
     def status(args: StatusArgs, session: ToolSession) -> ToolOutput:
         arguments = {"ticket_id": args.ticket_id, "employee_email": session.employee_email}
@@ -132,7 +139,7 @@ def ticket_tools(client: TicketClient, category: str) -> list[Tool]:
     def create(args: CreateArgs, session: ToolSession) -> ToolOutput:
         arguments = {
             "employee_email": session.employee_email,
-            "category": category,
+            "category": category or args.category,
             "description": args.description,
             "idempotency_key": session.call_key,  # un reintento no crea un segundo ticket
         }
@@ -149,13 +156,13 @@ def ticket_tools(client: TicketClient, category: str) -> list[Tool]:
         Tool(
             name="create_ticket",
             description=(
-                f"Crea un ticket para el área de {category} a nombre del empleado. Usala solo si pide crear un "
+                f"Crea un ticket para {f'el área de {category}' if category else 'un área'} a nombre del empleado. Usala solo si pide crear un "
                 "ticket. El sistema le pide la confirmación al empleado: no la pidas vos."
             ),
-            args_model=CreateArgs,
+            args_model=CreateArgs if category else CreateAnyArgs,
             run=create,
             with_session=True,
-            confirm=lambda args: {"category": category, "description": args.description},
+            confirm=lambda args: {"category": category or args.category, "description": args.description},
         ),
     ]
 

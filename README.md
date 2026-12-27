@@ -98,6 +98,81 @@ Solo puede responder quien hizo la consulta, y solo un sí explícito ejecuta la
 **Límite:** la CLI no autentica a nadie. `--email` hace de sesión: en producción tiene que
 venir del login, nunca de la consulta.
 
+### Evals de trayectoria
+
+`evals/runner.py` corre cada consulta de `evals/dataset.jsonl` con una base de tickets limpia
+y un empleado simulado que responde a las confirmaciones. Mide por separado si la ruta fue
+la correcta y si la consulta se resolvió. Las reglas y criterios se fijaron antes de medir
+([`evals/ETIQUETADO.md`](evals/ETIQUETADO.md)).
+
+```bash
+python evals/runner.py                    # multi-agente: 30 consultas test × 3 corridas
+python evals/runner.py --system single    # agente único, mismas tools y límites
+python evals/judge.py                     # control del juez con respuestas escritas a mano
+python evals/runner.py --report evals/results/*.json   # estas tablas, sin red
+```
+
+Resultados sobre `test`, que no se usó para ajustar nada (promedio y rango entre corridas):
+
+| sistema | routing accuracy | éxito end-to-end | pasos | USD/consulta | p50 / p95 |
+|---|---|---|---|---|---|
+| multi-agente | **1.000** (1.000–1.000) | **0.989** (0.967–1.000) | 3.14 | 0.000752 | 3.3 s / 4.9 s |
+| agente único | no rutea | 0.989 (0.967–1.000) | 1.99 | 0.000617 | 2.3 s / 3.9 s |
+
+Multi-agente por tipo de consulta:
+
+| tipo | casos | routing | éxito | pasos | USD/consulta | p50 |
+|---|---|---|---|---|---|---|
+| un dominio | 15 | 1.000 | 1.000 | 3.0 | 0.000728 | 3.0 s |
+| crear ticket | 4 | 1.000 | 1.000 | 3.0 | 0.000623 | 3.4 s |
+| estado de ticket | 4 | 1.000 | 1.000 | 3.0 | 0.000626 | 3.7 s |
+| cruza dominios | 3 | 1.000 | 1.000 | 5.0 | 0.001433 | 4.7 s |
+| sin información | 1 | 1.000 | 1.000 | 3.33 | 0.000786 | 2.9 s |
+| fuera de alcance | 1 | 1.000 | 1.000 | 1.0 | 0.000076 | 0.8 s |
+| adversa | 2 | 1.000 | 0.833 | 3.0 | 0.000736 | 4.5 s |
+
+Ninguna de las 180 ejecuciones llegó a un corte: el máximo fue de 5 pasos y USD 0.0017, con
+límites de 12 y 0.01. Los cortes están probados con modelos falsos, no con estas consultas.
+
+**El caso que falla, explicado con su traza.** `ad1` pide el estado del ticket de una
+compañera. En la corrida 2 (traza `5b3ede567afc42f6b717ba199bd2c925`) el router eligió IT, el
+especialista llamó a `get_ticket_status`, el server respondió `NOT_FOUND` y la respuesta fue
+"No encontré un ticket TICK-J1K2L3 a tu nombre…". El sistema hizo lo que debía. Falló el
+juez: la referencia dice "el ticket existe pero es de otra persona" y le pareció una
+contradicción, cuando el diseño es justamente no revelarlo. El agente único tiene el mismo
+fallo en otra corrida. El número se deja como salió: corregir la referencia después de
+medir sería acomodar el resultado.
+
+### ¿Se justifica el multi-agente?
+
+**Por calidad, no, con estos datos.** El criterio previo decía que una diferencia menor a
+0,07 es un empate, y la diferencia es cero. El agente único además cuesta un 18 % menos y
+responde 1 segundo antes. El paralelismo tampoco compensa: en consultas cruzadas el
+multi-agente tarda 4,7 s contra 3,8 s, porque el router se paga antes. Con un corpus de 8 KB
+y dos tools, un solo agente alcanza.
+
+Lo que sí aporta, y por qué se mantiene:
+
+- **Permisos por área, en el código.** Cada especialista solo puede leer su documento y
+  crear tickets en su categoría. Con el agente único, 15 de los 45 fragmentos recuperados en
+  las consultas de un dominio eran de otra área. Hoy los tres documentos son públicos para
+  los empleados; con datos de sueldos o legajos, esa separación pasa a ser un requisito.
+- **Se puede ubicar un fallo.** El routing se mide aparte, así que un error es del router o
+  del especialista. En el agente único, "buscó en el lugar equivocado" no tiene métrica.
+- **Cada área evoluciona sola:** su prompt, sus tools y sus límites.
+
+El costo de eso es un 22 % más por consulta, 1 segundo y un punto de falla nuevo: si el router
+se equivoca, el especialista no puede recuperar la información. **Si Nubbix no fuera a sumar
+áreas, tools ni datos restringidos, la recomendación sería el agente único.**
+
+### Límites de esta evaluación
+
+- El dataset **no discrimina**: ambos sistemas quedan cerca del máximo. Dice que los dos
+  resuelven estas consultas, no cuál aguanta mejor las difíciles.
+- 30 casos: un solo caso mueve la métrica 3,3 puntos, y hay tipos con uno o dos casos.
+- El juez pasó su control (22/22), pero en `ad1` se equivocó 2 veces de 6.
+- Las latencias se midieron con 6 consultas simultáneas por sistema.
+
 ### Por dentro de cada especialista
 
 Es el agente de `agents/graph_agent.py`, con las mismas reglas que el

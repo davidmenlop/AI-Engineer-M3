@@ -87,5 +87,5 @@ pandoc docs/00-introduccion.md docs/01-fase-0-repositorio.md docs/02-fase-1-corp
 |---|---|---|
 | 1.0 | 2026-11-25 | Capítulos 0 a 8, apéndices A (ADR-034 a ADR-049) y B |
 | 1.1 | 2026-11-25 | Capítulo 9 (Fase 8): re-ranking con cross-encoder, ADR-050 y ADR-051 |
-| 2.0 | 2026-12-27 | Capítulo 11 (Nubbix Desk, M3): el loop de agente a mano, ADR-053 a ADR-058 |
+| 2.0 | 2026-12-27 | Capítulo 11 (Nubbix Desk, M3): el loop de agente a mano, ADR-053 a ADR-059 |
 | 1.2 | 2026-11-26 | Capítulo 10: `structural` cumple el mínimo de 20 chunks (ADR-052), métricas actualizadas |

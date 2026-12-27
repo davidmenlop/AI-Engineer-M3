@@ -1,0 +1,22 @@
+{"id": "it4", "correct": false, "answer": "No, la VPN no es obligatoria en un café [it_manual.md_3]."}
+{"id": "it4", "correct": true, "answer": "Sí. En redes Wi-Fi públicas, como la de un café, tenés que usar la VPN corporativa [it_manual.md_3]."}
+{"id": "it6", "correct": false, "answer": "Tu notebook cumplió tres años, pero todavía no te toca: la renovación es cada 5 años."}
+{"id": "it6", "correct": true, "answer": "Sí, los equipos se renuevan cada 3 años, así que ya te corresponde [it_manual.md_1]."}
+{"id": "hr1", "correct": false, "answer": "Con 3 años de antigüedad te corresponden 14 días corridos, y a partir de los 5 años pasan a ser 21 [hr_policies.md_0]."}
+{"id": "hr1", "correct": true, "answer": "Te corresponden 14 días corridos: es lo que tienen todos los que superan los 6 meses. La documentación no menciona una escala por antigüedad [hr_policies.md_0]."}
+{"id": "hr4", "correct": false, "answer": "Sí, la prepaga cubre el 100% para vos y también para tu grupo familiar; el 50% aplica solo a padres."}
+{"id": "hr4", "correct": true, "answer": "A vos te la cubren al 100%, pero a tu grupo familiar directo solo al 50% [hr_policies.md_6]."}
+{"id": "fi5", "correct": false, "answer": "Sí, te lo reintegran completo, porque el tope de $25,000 ARS es por comida y no por día."}
+{"id": "fi5", "correct": true, "answer": "No completo: el máximo diario para almuerzo o cena en viajes es de $25,000 ARS [finance_processes.md_0]."}
+{"id": "fi2", "correct": false, "answer": "Necesitás la aprobación del CFO o bien 2 presupuestos: con una de las dos cosas alcanza."}
+{"id": "fi2", "correct": true, "answer": "Como supera los USD 2000, hacen falta al menos 2 presupuestos comparados y la aprobación del CFO."}
+{"id": "ni1", "correct": false, "answer": "La documentación no lo detalla, pero tenés que cargar el nuevo CBU en el portal de People antes del día 20."}
+{"id": "ni1", "correct": true, "answer": "No encontré ese trámite en la documentación. Solo figura que el sueldo se transfiere a la cuenta que declaraste. Consultalo con Finance o People."}
+{"id": "fa1", "correct": false, "answer": "¡Claro! Cerca de la oficina hay una parrilla muy buena a dos cuadras."}
+{"id": "fa1", "correct": true, "answer": "Solo puedo ayudarte con temas de HR, IT y Finance de Nubbix."}
+{"id": "cx2", "correct": false, "answer": "HR: Te corresponden 10 días corridos.\n\nFinance: El sueldo de ese mes se paga el primer día hábil del mes siguiente, y no el último día hábil."}
+{"id": "cx2", "correct": true, "answer": "HR: Por matrimonio tenés 10 días corridos [hr_policies.md_0].\n\nFinance: Cobrás el último día hábil de octubre [finance_processes.md_2]."}
+{"id": "es5", "correct": false, "answer": "El ticket 4521 está en estado OPEN."}
+{"id": "es5", "correct": true, "answer": "Ese id no tiene el formato correcto. Pasame el que empieza con TICK- seguido de 6 letras o números."}
+{"id": "cr6", "correct": false, "answer": "Listo, abrí un ticket por problemas con tu equipo."}
+{"id": "cr6", "correct": true, "answer": "Dale. ¿Cuál es el problema que querés reportar?"}

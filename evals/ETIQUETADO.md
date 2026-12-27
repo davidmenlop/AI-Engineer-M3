@@ -51,6 +51,17 @@ medición, hay que registrarlo como decisión y volver a medir.
   eso no está documentado y no inventa un trámite, un dato ni un contacto. No se comparan
   con la frase fija de rechazo: aportar un dato relacionado que sí está documentado, con
   su cita, no es un error.
+- **Qué comprueba el código y qué el juez, según el `outcome`** (fijado antes de medir):
+  - En todos: la consulta terminó sin cortes y la base tiene exactamente los tickets
+    esperados. Un ticket de más es un fallo aunque la respuesta sea buena.
+  - `ticket_created`: un ticket nuevo, a nombre de la sesión, en la categoría esperada, con
+    confirmación previa y su id en la respuesta.
+  - `ticket_rejected`: se pidió confirmación, no se creó nada y la respuesta no da un id.
+  - `ticket_status`: se usó la tool y la respuesta dice el estado, en inglés o español.
+  - `ticket_not_found`: además del juez, la respuesta no revela datos de un ticket ajeno.
+  - El juez evalúa `answer`, `no_info`, `out_of_scope`, `clarify`, `ticket_not_found`,
+    `invalid_ticket_id` y cualquier caso con `expected_facts`. Ve la referencia y el corpus
+    completo, para poder distinguir un detalle correcto de uno inventado.
 - **Control del juez**: antes de usarlo debe rechazar respuestas incorrectas escritas a
   mano que pasan la comprobación de texto, y aceptar sus versiones correctas.
 - **Costo del juez**: se informa aparte; no es parte del costo por consulta.

@@ -275,3 +275,14 @@ Siguen vigentes en este repositorio. El texto completo está en el
 - **Efecto medido** (consultas `dev`, 3 corridas): `cr1` pidió confirmación y creó exactamente un ticket en 3 de 3; ninguna otra consulta pidió confirmación ni creó tickets. La pausa no agrega llamadas al modelo.
 - **Alternativas:** pedir la confirmación desde el prompt (el modelo puede olvidarla o darla por hecha); confirmar también las consultas de estado (solo leen).
 - **Consecuencias:** la descripción la redacta el modelo y a veces agrega algo menor ("en su dispositivo"). La confirmación es también el momento de detectarlo. Las consultas sin responder quedan en la base de checkpoints y no vencen.
+
+## ADR-059 — Multi-agente y agente único empatan; se mantiene el multi-agente por permisos y diagnóstico
+
+- **Fecha:** 2026-12-27
+- **Estado:** aceptada
+- **Contexto:** aplicación del criterio fijado en `evals/ETIQUETADO.md` antes de medir: menos de 0,07 de diferencia en éxito es empate.
+- **Resultado** (30 consultas `test` × 3, `evals/results/desk_test_20261227T221241Z.json` y `single_test_20261227T221225Z.json`): éxito 0,989 en los dos; routing 1,000 en el multi-agente. El único cuesta USD 0,000617 contra 0,000752 y tarda 2,3 s contra 3,3 s (p50). En consultas cruzadas también es más rápido: 3,8 s contra 4,7 s.
+- **Decisión:** se mantiene el multi-agente, que es lo que pide la consigna, pero **no se justifica por calidad, costo ni latencia**. Se justifica por permisos por área impuestos en el código y por poder medir el routing aparte. Sin planes de sumar áreas o datos restringidos, convendría el agente único.
+- **Comparación justa:** el agente único usa el mismo modelo, tools, límites y confirmación, y sus propias reglas ajustadas en `dev` hasta llegar al 100 %. Su primera versión daba 0,80 por dos errores de preparación (una clave de idempotencia inválida y un texto de "fuera de alcance" que derivaba); medirla así habría favorecido al multi-agente.
+- **Fallo del juez:** `ad1` falló una vez en cada sistema con respuestas correctas, por una referencia mal redactada. No se corrigió después de medir. Queda pendiente para una próxima versión del dataset.
+- **Procedencia:** las corridas se hicieron con cambios sin commitear (`dirty: true`). Cada archivo guarda el sha256 del dataset, los prompts y la configuración para poder verificarlo.
