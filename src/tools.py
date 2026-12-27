@@ -70,16 +70,22 @@ class SearchArgs(BaseModel):
     query: str = Field(min_length=3, max_length=500, description="Qué buscar, en español y sobre un solo tema")
 
 
-def search_knowledge_tool(retriever: Retriever) -> Tool:
+def search_knowledge_tool(
+    retriever: Retriever,
+    source: str | None = None,
+    about: str = "políticas de HR, manual de IT y procesos de Finance",
+) -> Tool:
+    """``source`` fija el documento por código: el modelo no lo ve ni lo puede cambiar."""
+
     def run(args: SearchArgs) -> ToolOutput:
-        chunks = retriever.retrieve(args.query)
+        chunks = retriever.retrieve(args.query, source=source)
         return ToolOutput(format_context(chunks) or "Sin resultados.", [c.chunk_id for c in chunks])
 
     return Tool(
         name="search_knowledge",
         description=(
-            "Busca en la documentación oficial de Nubbix (políticas de HR, manual de IT y procesos "
-            "de Finance) y devuelve los fragmentos más parecidos, cada uno con su id para citarlo. "
+            f"Busca en la documentación oficial de Nubbix ({about}) "
+            "y devuelve los fragmentos más parecidos, cada uno con su id para citarlo. "
             "Siempre devuelve algo: que aparezca un fragmento no significa que responda la consulta."
         ),
         args_model=SearchArgs,

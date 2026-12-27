@@ -79,6 +79,7 @@ class AgentState(TypedDict):
     """Todo es serializable: el checkpointer lo guarda después de cada nodo."""
 
     query: str
+    budget: dict[str, float]  # max_steps, max_cost_usd, timeout_s de esta corrida
     messages: Annotated[list[Message], operator.add]
     pending_calls: list[dict[str, Any]]
     draft: str
@@ -149,7 +150,7 @@ class GraphAgent:
             detail = ""
 
             def remaining() -> float:
-                return self._limits.timeout_s - state["active_s"] - (self._clock() - started)
+                return state["budget"]["timeout_s"] - state["active_s"] - (self._clock() - started)
 
             with self._tracer.span(name) as span:
                 try:
@@ -177,9 +178,9 @@ class GraphAgent:
     # ------------------------------------------------------------------ nodos
 
     def _check_limits(self, state: AgentState, update: Update, remaining: Callable[[], float]) -> None:
-        if state["steps"] >= self._limits.max_steps:
+        if state["steps"] >= state["budget"]["max_steps"]:
             raise Stop("max_pasos")
-        if state["cost_usd"] >= self._limits.max_cost_usd:
+        if state["cost_usd"] >= state["budget"]["max_cost_usd"]:
             raise Stop("presupuesto")
         _check_time(remaining)
 
@@ -305,9 +306,22 @@ class GraphAgent:
         query = query.strip()
         if not query:
             raise ValueError("la consulta está vacía")
+        return self._invoke(self._initial(query, self._limits), trace_id or uuid.uuid4().hex)
+
+    def run_nested(self, task: str, budget: AgentLimits) -> AgentState:
+        """Corre como parte de otro grafo: hereda su checkpointer y su traza."""
+        limit = NODES_PER_STEP * (budget.max_steps + 1)
+        return self.graph.invoke(self._initial(task, budget), {"recursion_limit": limit})
+
+    def _initial(self, query: str, budget: AgentLimits) -> AgentState:
         _, user = self._prompt.render(question=query)
-        initial: AgentState = {
+        return {
             "query": query,
+            "budget": {
+                "max_steps": budget.max_steps,
+                "max_cost_usd": budget.max_cost_usd,
+                "timeout_s": budget.timeout_s,
+            },
             "messages": [{"role": "user", "content": user}],
             "pending_calls": [],
             "draft": "",
@@ -322,7 +336,6 @@ class GraphAgent:
             "stop_reason": None,
             "answer": None,
         }
-        return self._invoke(initial, trace_id or uuid.uuid4().hex)
 
     def resume(self, trace_id: str) -> DeskResponse:
         """Retoma una consulta interrumpida desde su último checkpoint."""

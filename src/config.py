@@ -233,6 +233,34 @@ def load_agent_limits() -> AgentLimits:
     return limits
 
 
+@dataclass(frozen=True)
+class DeskConfig:
+    max_steps: int
+    max_cost_usd: float
+    timeout_s: float
+    specialists: dict[str, dict[str, str]]  # dominio -> source, about
+
+
+def load_desk_config() -> DeskConfig:
+    data = _read_yaml(AGENTS_FILE)
+    try:
+        desk = data["desk"]
+        config = DeskConfig(
+            max_steps=int(desk["max_steps"]),
+            max_cost_usd=float(desk["max_cost_usd"]),
+            timeout_s=float(desk["timeout_s"]),
+            specialists={
+                str(name): {"source": str(s["source"]), "about": str(s["about"])}
+                for name, s in data["specialists"].items()
+            },
+        )
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        raise ConfigError(f"agents.yaml: 'desk' o 'specialists' incompletos ({exc})") from exc
+    if min(config.max_steps, config.max_cost_usd, config.timeout_s) <= 0 or not config.specialists:
+        raise ConfigError("agents.yaml: 'desk' necesita límites mayores que cero y algún especialista")
+    return config
+
+
 def role_defaults(role: str) -> tuple[str, str]:
     """(proveedor, clave de modelo) configurados para un rol: generation o judge."""
     roles = _read_providers_file().get("roles", {})

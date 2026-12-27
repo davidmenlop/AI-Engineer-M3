@@ -238,3 +238,16 @@ Siguen vigentes en este repositorio. El texto completo está en el
 - **Privacidad:** a diferencia de las métricas locales (ADR-013), la traza lleva el texto de la consulta: sin él no se puede reconstruir un fallo. Los emails se enmascaran antes de salir del proceso, salvo los canales públicos del corpus (`it@nubbix.com`). Otros datos personales que alguien escriba en la consulta **no** se detectan.
 - **Costo duplicado, detectado al verificar:** el SDK de Anthropic emite su propia observación por llamada y Langfuse la sumaba a la nuestra. Se exportan solo las propias.
 - **Alternativas:** el callback de LangChain para LangGraph (menos código, pero no conoce nuestros proveedores ni sus precios); instrumentación automática del SDK (no ve nodos, tools ni cortes).
+
+## ADR-056 — Orquestador con router por LLM, especialistas en paralelo y merge por código
+
+- **Fecha:** 2026-12-27
+- **Estado:** aceptada; el routing sobre `test` y la comparación con el agente único se miden en la fase de evals
+- **Router:** una llamada a Haiku con su propio prompt (`router_v1`), que devuelve los dominios y la parte de cada uno. La salida se valida: un JSON roto o un dominio inexistente se reintenta con el motivo y, si no se corrige, la consulta corta con `error_router`. No se adivina un destino.
+- **Especialistas:** HR, IT y Finance son el mismo agente de ADR-054, con distinto documento y área. El documento lo fija el código en los dos buscadores (Chroma y BM25); el modelo no lo ve ni puede cambiarlo.
+- **Qué recibe cada uno:** la consulta original si hay un solo destino, para no perder datos al reescribirla; si hay varios, solo su parte. Al principio recibían también la consulta completa y HR contestaba "eso no es de mi área" sobre lo que IT respondía al lado.
+- **Merge por código:** une las respuestas con el nombre del área. No cuesta otra llamada ni puede alterar citas. A cambio, una respuesta cruzada se lee como dos bloques y no como un texto único.
+- **Presupuesto:** es de la consulta (12 pasos, USD 0,01, 60 s). Lo que queda después del router se reparte en partes iguales, y ningún especialista supera sus propios límites. Si uno falla, se entrega lo que resolvió el otro y `stop_reason` muestra el fallo.
+- **Efecto de filtrar por documento** (preguntas de M2, k = 3, evidencias por documento): evidence_recall 0,944 → 0,981. Recupera evidencia de q29 y q42, que cruzan documentos, porque los fragmentos de otras áreas ya no ocupan lugar. Supone que el router eligió bien.
+- **Alternativas:** clasificar por palabras clave (gratis, pero "comprar un software" iría a IT); un supervisor que decide en cada vuelta (más flexible, con más pasos y costo); merge con LLM (mejor redacción, con costo y riesgo de alterar datos).
+- **Consecuencias:** toda consulta paga la llamada del router. Un error del router no se recupera: el especialista equivocado no tiene acceso a la respuesta.

@@ -4,11 +4,56 @@
 > M2. Los evals de M2 están en `evals/rag/`; el dataset de M3 es `evals/dataset.jsonl` y
 > sus reglas están en [`evals/ETIQUETADO.md`](evals/ETIQUETADO.md).
 
-## Nubbix Desk: grafo actual
+## Nubbix Desk: el grafo
 
-Agente único sobre LangGraph (`agents/graph_agent.py`), con las mismas reglas que el
+El orquestador (`agents/orchestrator.py`) rutea cada consulta a uno o más especialistas,
+que corren en paralelo, y une sus respuestas:
+
+```mermaid
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	router(router)
+	fuera_de_alcance(fuera_de_alcance)
+	merge(merge)
+	HR(HR)
+	IT(IT)
+	Finance(Finance)
+	__end__([<p>__end__</p>]):::last
+	Finance --> merge;
+	HR --> merge;
+	IT --> merge;
+	__start__ --> router;
+	router -.-> Finance;
+	router -.-> HR;
+	router -.-> IT;
+	router -.-> __end__;
+	router -.-> fuera_de_alcance;
+	fuera_de_alcance --> __end__;
+	merge --> __end__;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc
+```
+
+```bash
+python -m agents.orchestrator --provider anthropic --pretty --query "Me caso en octubre: ¿cuántos días tengo y qué día cobro ese mes?"
+```
+
+Cada especialista busca solo en el documento de su área: el filtro está en el código, no en
+el prompt. Si el router no logra una ruta válida, la consulta corta con `error_router` en
+vez de adivinar.
+
+### Por dentro de cada especialista
+
+Es el agente de `agents/graph_agent.py`, con las mismas reglas que el
 [loop a mano](docs/11-loop-a-mano.md). El diagrama sale del código, con
-`python -m agents.graph_agent --diagram`, y un test falla si deja de coincidir.
+`python -m agents.graph_agent --diagram`, y un test falla si deja de coincidir (igual que el
+de arriba).
 
 ```mermaid
 ---

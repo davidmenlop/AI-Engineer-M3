@@ -1,4 +1,4 @@
-# Stopping rules por consulta (ADR-053). Las aplica el código, no el modelo.
+# Stopping rules de un agente (ADR-053). Las aplica el código, no el modelo.
 limits:
   max_steps: 6            # llamadas al modelo; un caso normal usa 2 o 3
   max_cost_usd: 0.005     # se revisa antes de cada llamada: puede excederse por una, no más
@@ -7,3 +7,16 @@ limits:
                           # primera se le avisa al modelo sin ejecutarla, la segunda corta
   max_retries: 2          # reintentos ante errores transitorios (proveedor o tool)
   retry_backoff_s: 0.5    # espera antes del reintento; se duplica cada vez
+
+# Presupuesto de una consulta completa en el sistema multi-agente (ADR-056). Lo que queda
+# después del router se reparte en partes iguales; ningún especialista supera "limits".
+desk:
+  max_steps: 12
+  max_cost_usd: 0.01
+  timeout_s: 60
+
+# Permisos: cada especialista busca solo en su documento.
+specialists:
+  HR: {source: hr_policies.md, about: políticas de HR}
+  IT: {source: it_manual.md, about: manual de IT y seguridad}
+  Finance: {source: finance_processes.md, about: procesos de Finance}

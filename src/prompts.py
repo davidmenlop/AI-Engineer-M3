@@ -1,17 +1,18 @@
 """Carga de prompts versionados desde prompts/<nombre>.yaml.
 
 Un prompt es inmutable una vez evaluado: cambiarlo significa crear una versión nueva
-(heredado de M1, ADR-020). Hay tres tipos, cada uno con sus marcadores obligatorios:
+(heredado de M1, ADR-020). Hay cuatro tipos, cada uno con sus marcadores obligatorios:
 
 - generation: user_template con {question} y {context}; clave refusal_text.
 - judge:      user_template con {question}, {answer} y {context}.
 - agent:      user_template con {question}; clave refusal_text. El contexto llega por tools.
+- router:     user_template con {question}; devuelve JSON.
 """
 
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import yaml
@@ -24,6 +25,7 @@ PLACEHOLDERS = {
     "generation": ("{question}", "{context}"),
     "judge": ("{question}", "{answer}", "{context}"),
     "agent": ("{question}",),
+    "router": ("{question}",),
 }
 
 
@@ -48,6 +50,13 @@ class PromptSpec:
             user = user.replace("{" + key + "}", value)
         system = self.system.replace("{refusal_text}", self.refusal_text)
         return system, user
+
+
+def for_area(spec: PromptSpec, area: str) -> PromptSpec:
+    """Completa {area} en un prompt de especialista."""
+    return replace(
+        spec, system=spec.system.replace("{area}", area), refusal_text=spec.refusal_text.replace("{area}", area)
+    )
 
 
 def list_prompts(prompts_dir: Path = PROMPTS_DIR) -> list[str]:

@@ -124,8 +124,14 @@ class Retriever:
         return self._chunks[chunk_id]
 
     def retrieve(
-        self, query: str, top_k: int | None = None, mode: str | None = None, rerank: bool | None = None
+        self,
+        query: str,
+        top_k: int | None = None,
+        mode: str | None = None,
+        rerank: bool | None = None,
+        source: str | None = None,
     ) -> list[RetrievedChunk]:
+        """``source`` restringe la búsqueda a un documento, en los dos buscadores."""
         params = self._rag.retrieval
         rerank = self._rag.rerank.enabled if rerank is None else rerank
         if rerank and self._reranker is None:
@@ -134,6 +140,13 @@ class Retriever:
         mode = mode or params.default_mode
         if mode not in MODES:
             raise ValueError(f"modo desconocido '{mode}'. Opciones: {MODES}")
+        scope: dict[str, str] = {}
+        allowed = None
+        if source is not None:
+            allowed = {cid for cid, c in self._chunks.items() if c.metadata.get("source") == source}
+            if not allowed:
+                raise ValueError(f"el índice no tiene chunks de '{source}'")
+            scope = {"source": source}
         started = time.perf_counter()
         candidates = max(params.candidates, top_k)
 
@@ -141,9 +154,9 @@ class Retriever:
         bm25_hits: list[tuple[str, float]] = []
         if mode in ("hybrid", "vector"):
             embedding = self._embedder.embed_query(query)
-            vector_hits = self._store.query(self.strategy, embedding, candidates)
+            vector_hits = self._store.query(self.strategy, embedding, candidates, **scope)
         if mode in ("hybrid", "bm25"):
-            bm25_hits = self._bm25.search(query, candidates)
+            bm25_hits = self._bm25.search(query, candidates, allowed)
 
         vector_rank = {cid: rank for rank, (cid, _) in enumerate(vector_hits, start=1)}
         bm25_rank = {cid: rank for rank, (cid, _) in enumerate(bm25_hits, start=1)}

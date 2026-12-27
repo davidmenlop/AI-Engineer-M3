@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import re
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Container, Sequence
 from functools import lru_cache
 from pathlib import Path
 
@@ -73,12 +73,13 @@ class BM25Index:
         payload = json.loads(path.read_text(encoding="utf-8"))
         return cls(payload["ids"], payload["tokens"])
 
-    def search(self, query: str, n: int) -> list[tuple[str, float]]:
+    def search(self, query: str, n: int, allowed: Container[str] | None = None) -> list[tuple[str, float]]:
         """Los n chunks con mayor puntaje BM25. Los de puntaje <= 0 no se devuelven:
-        no comparten ningún término informativo con la consulta."""
+        no comparten ningún término informativo con la consulta. ``allowed`` limita los candidatos."""
         query_tokens = tokenize(query)
         if not query_tokens:
             return []
         scores = self._bm25.get_scores(query_tokens)
-        ranked = sorted(zip(self.ids, scores, strict=True), key=lambda item: item[1], reverse=True)
+        scored = [(i, s) for i, s in zip(self.ids, scores, strict=True) if allowed is None or i in allowed]
+        ranked = sorted(scored, key=lambda item: item[1], reverse=True)
         return [(chunk_id, float(score)) for chunk_id, score in ranked[:n] if score > 0]

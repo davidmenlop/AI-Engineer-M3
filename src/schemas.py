@@ -27,6 +27,16 @@ class AssistResponse(BaseModel):
     )
 
 
+class AgentRun(BaseModel):
+    domain: str
+    task: str
+    answer: str
+    tools_used: list[str]
+    steps: int
+    stop_reason: str
+    cost_usd: float
+
+
 class DeskResponse(BaseModel):
     """Salida de Nubbix Desk: la respuesta, la ruta que tomó el sistema y su costo."""
 
@@ -38,3 +48,4 @@ class DeskResponse(BaseModel):
     stop_reason: str
     cost_usd: float
     trace_id: str
+    agents: list[AgentRun] = []  # qué hizo cada especialista

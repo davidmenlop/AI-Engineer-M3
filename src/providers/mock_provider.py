@@ -8,6 +8,7 @@ la instalación y el contrato; no se usa para medir calidad de generación.
 
 from __future__ import annotations
 
+import json
 import math
 import re
 
@@ -18,6 +19,13 @@ QUESTION = re.compile(r"<pregunta>\s*(.*?)\s*</pregunta>", re.DOTALL)
 FRAGMENT = re.compile(r'<fragmento id="([^"]+)"[^>]*>\s*(.*?)\s*</fragmento>', re.DOTALL)
 REFUSAL = re.compile(r"respondé exactamente con este texto y\s+nada más, sin citas:\s*\n\s*(.+?)\n", re.DOTALL)
 SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
+
+
+ROUTER_KEYWORDS = {
+    "HR": "vacaciones licencia enfermedad cumpleaños prepaga feriado estipendio",
+    "IT": "ticket notebook contraseña clave vpn acceso mfa mail github",
+    "Finance": "gastos rendición reintegro sueldo bono factura compra",
+}
 
 
 class MockProvider(LLMProvider):
@@ -34,13 +42,25 @@ class MockProvider(LLMProvider):
         timeout_s: float,
         effort: str | None = None,
     ) -> LLMResponse:
-        text = self._answer(system, user)
+        text = self._route(user) if '"routes"' in system else self._answer(system, user)
         return LLMResponse(
             text=text,
             prompt_tokens=math.ceil(len(system + user) / 4),
             completion_tokens=math.ceil(len(text) / 4),
             token_source="estimated",
         )
+
+    @staticmethod
+    def _route(user: str) -> str:
+        """Router por palabras clave: solo prueba la instalación, no mide routing."""
+        match = QUESTION.search(user)
+        words = set(tokenize(match.group(1) if match else user))
+        routes = [
+            {"domain": domain, "task": "Resolvé tu parte de la consulta."}
+            for domain, keywords in ROUTER_KEYWORDS.items()
+            if words & set(tokenize(keywords))
+        ]
+        return json.dumps({"routes": routes}, ensure_ascii=False)
 
     def chat(
         self,

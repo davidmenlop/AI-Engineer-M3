@@ -80,11 +80,14 @@ class VectorStore:
             )
         }
 
-    def query(self, strategy: str, embedding: Sequence[float], n: int) -> list[tuple[str, float]]:
-        """(chunk_id, similitud coseno = 1 - distancia), de mayor a menor."""
+    def query(
+        self, strategy: str, embedding: Sequence[float], n: int, source: str | None = None
+    ) -> list[tuple[str, float]]:
+        """(chunk_id, similitud coseno = 1 - distancia), de mayor a menor. ``source`` limita a un documento."""
         collection = self._collection(strategy)
         n = min(n, collection.count())
-        result = collection.query(query_embeddings=[list(embedding)], n_results=n, include=["distances"])
+        where = {"where": {"source": source}} if source else {}
+        result = collection.query(query_embeddings=[list(embedding)], n_results=n, include=["distances"], **where)
         return [
             (chunk_id, 1.0 - float(distance))
             for chunk_id, distance in zip(result["ids"][0], result["distances"][0], strict=True)

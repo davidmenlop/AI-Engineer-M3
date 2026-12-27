@@ -12,6 +12,7 @@ default_provider: mock
 
 # Qué modelo cumple cada rol cuando no se indica otro por línea de comandos.
 roles:
+  router: {provider: anthropic, model: default}         # Haiku 5.5
   generation: {provider: anthropic, model: default}     # Haiku 5.5
   judge: {provider: anthropic, model: sonnet-5-5}       # más capaz que el generador (ADR-043)
 
