@@ -1,94 +1,74 @@
 # Capítulo 0: Introducción
 
-> Un RAG que "parece funcionar" en una demo puede estar recuperando los chunks
-> equivocados o inventando datos con buen tono. Este proyecto se construye para poder
-> decir cuál de las dos cosas pasa, con números.
+> En M2 el código decidía cada paso. En M3 decide el modelo, y el trabajo pasa a ser
+> ponerle límites, darle solo los permisos que necesita y poder reconstruir lo que hizo.
 
 ---
 
 ## 1. El problema
 
-Nubbix, el SaaS de gestión para pymes para el que construimos el triage de M1, llegó a 350 empleados. Las políticas de HR, el manual de IT y los procesos de Finance están dispersos, y People e IT responden todas las semanas las mismas preguntas, no siempre con la política vigente.
-
-**Nubbix Assist** responde esas preguntas a partir de la documentación oficial y **cita siempre los fragmentos que usó**. Si la respuesta no está en la documentación, lo dice.
-
-El corpus son tres documentos Markdown (`data/corpus/`): `hr_policies.md`, `it_manual.md` y `finance_processes.md`, de unos 2,8 KB cada uno, con 6 secciones `##` cada uno.
+Nubbix ya tiene un asistente que responde con la documentación interna ([M2](m2/README.md)).
+Pero una mesa de ayuda recibe más que preguntas: consultas que cruzan áreas, pedidos de
+tickets y seguimientos. **Nubbix Desk** las atiende con agentes: rutea cada consulta al
+especialista de HR, IT o Finance, que busca en su documento o usa un server de tickets.
 
 ## 2. El contrato
 
-Cada consulta devuelve un JSON con esta forma (`src/schemas.py`):
+Cada consulta devuelve un `DeskResponse` (`src/schemas.py`):
 
-```json
-{
-  "user_question": "¿Hasta qué día del mes puedo cargar una rendición de gastos?",
-  "system_answer": "Podés cargar tu rendición de gastos en la plataforma ExpenseHub hasta el día 25 de cada mes [finance_processes.md_0]. ...",
-  "chunks_related": [
-    {
-      "chunk_id": "finance_processes.md_0",
-      "source": "finance_processes.md",
-      "section": "Reintegro de Gastos y Viáticos",
-      "content": "# Procesos Financieros y Reintegros - Nubbix\n## Reintegro de Gastos y Viáticos\n...",
-      "score": 0.9919
-    }
-  ]
-}
-```
-
-- `chunk_id` es `<documento>_<n>`: la cita se rastrea hasta su archivo de origen sin consultar nada más.
-- `chunks_related` contiene **solo los chunks citados** en la respuesta, no todos los recuperados (ADR-045).
-- Si el asistente rechaza, `system_answer` es un texto fijo y `chunks_related` queda vacío (ADR-044).
-- Los modelos Pydantic usan `extra="forbid"`: un campo de más es un error, no se ignora.
+| Campo | Qué dice |
+|---|---|
+| `query`, `answer` | la consulta y la respuesta, con citas si usó documentación |
+| `route` | dominios elegidos; vacío si está fuera de alcance |
+| `tools_used`, `steps`, `cost_usd` | qué hizo y cuánto gastó; un paso es una llamada al modelo |
+| `stop_reason` | por qué terminó: `respuesta`, `fuera_de_alcance`, `espera_confirmacion` o un corte |
+| `trace_id` | id de la traza en Langfuse y del estado guardado |
+| `pending` | acciones que esperan confirmación |
+| `agents` | lo mismo, por especialista |
 
 ## 3. Principios
 
-1. **Ingesta y consulta separadas.** El índice se construye una vez por comando; consultar nunca indexa. Si el índice no corresponde a la configuración actual, la consulta falla con un mensaje que dice cómo reindexar.
-2. **Decisiones con datos y criterio previo.** La estrategia de chunking se elige con un criterio escrito y commiteado antes de la primera medición (ADR-040), sobre un dataset congelado (ADR-048).
-3. **Medir por etapas.** Retrieval (¿llegó la evidencia al contexto?) y generación (¿la respuesta se sostiene en lo que citó?) se miden por separado, y cada pregunta fallida se atribuye a una etapa.
-4. **Clonar y correr sin claves.** Embeddings locales y proveedor `mock` por defecto: la ingesta, la búsqueda y los evals de retrieval no necesitan ninguna API (heredado de M1, ADR-012).
-5. **Todo resultado es trazable.** Cada corrida de evals guarda el sha256 del dataset, del corpus y de los prompts, el commit y si el árbol estaba limpio.
+1. **El modelo propone, el código dispone.** Límites, permisos y confirmaciones no dependen
+   del prompt.
+2. **Primero a mano, después con framework.** Así se sabe qué aporta LangGraph y qué no.
+3. **Medir por etapas.** Routing y resultado final por separado.
+4. **Criterio antes que resultado.** Objetivos y definición de empate se escribieron antes de
+   la primera medición.
+5. **Clonar y correr sin claves**, heredado de M1 y M2.
 
 ## 4. Arquitectura
 
-Tres procesos independientes que comparten el índice en disco:
-
 ```
-INGESTA (python -m ingest.ingest --strategy fixed|structural|all)
-  data/corpus/*.md ──▶ verificar SHA256SUMS ──▶ chunking ──▶ embeddings (fastembed, local)
-                                                   │                 │
-                                                   ▼                 ▼
-                                      data/chunks/<estrategia>.jsonl   Chroma: rag_fixed | rag_structural
-                                      (legible, versionado)            + data/index/bm25_<estrategia>.json
+consulta + email de la sesión
+   │
+   ▼
+router (LLM) ──▶ HR │ IT │ Finance  (en paralelo) ──▶ merge (código) ──▶ respuesta
+   │                  │
+   │                  ├─ search_knowledge ──▶ índice de M2, solo el documento del área
+   │                  └─ create_ticket / get_ticket_status ──▶ server MCP (otro proceso) ──▶ SQLite
+   │                        └─ crear pausa el grafo hasta que el empleado confirme
+   └─▶ fuera de alcance
 
-CONSULTA (python -m src.main --query "...")
-  pregunta ──▶ vectorial (Chroma, 10 candidatos) ─┐
-           └─▶ BM25 (tokens persistidos, 10) ─────┴─▶ RRF ─▶ top 3 ─▶ prompt generation_v1 ─▶ LLM
-                                                                                              │
-                     JSON {user_question, system_answer, chunks_related} ◀── validar citas ◀──┘
-                     data/metrics.jsonl (una línea por consulta, sin el texto de la pregunta)    │ reintento con el motivo
-
-EVALS (python evals/rag/runner.py)
-  evals/rag/dataset.jsonl ──▶ retrieval: precision, recall, evidence_recall, hit, MRR (sin LLM)
-                     └──▶ generación: respuesta ─▶ juez Sonnet 5.5 por afirmación ─▶ groundedness
-                                                                   └─▶ diagnóstico: ok | retrieval | generacion | ambas
+estado: data/checkpoints.sqlite          trazas: Langfuse
 ```
 
-Estructura del repositorio:
+Los diagramas de los grafos, generados desde el código, están en el
+[README](../README.md#arquitectura).
 
-```
-config/          providers.yaml (modelos, roles, precios), rag.yaml (chunking, retrieval)
-data/corpus/     los tres documentos sin modificar + SHA256SUMS
-data/chunks/     export de los chunks de cada estrategia (para leerlos sin correr nada)
-data/index/      Chroma y tokens BM25 (fuera de Git, lo genera la ingesta)
-data/models/     modelo de embeddings descargado (fuera de Git)
-ingest/          loader.py, chunking.py, ingest.py
-src/             config, embeddings, vector_store, lexical, retriever, assistant, citations,
-                 llm, prompts, schemas, main (CLI), providers/, observability/
-prompts/         generation_v1.yaml, judge_groundedness_v1.yaml
-evals/           dataset.jsonl, dataset.py, metrics.py, judge.py, runner.py, results/
-tests/           64 tests sin red
-docs/            este manual
-```
+## 5. Las fases
 
-## 5. Qué se reutilizó de M1
+| Fase | Qué agregó | Commit | Capítulo |
+|---|---|---|---|
+| 0 | base del repositorio | `1878ca6` | [1](01-fase-0-repositorio.md) |
+| 1 | dataset y criterios | `cda12fd`, `53e1255` | [2](02-fase-1-dataset-y-criterios.md) |
+| 2 | loop a mano | `202444a` | [3](03-fase-2-loop-a-mano.md) |
+| 3 | migración a LangGraph | `adacfd3` | [4](04-fase-3-langgraph.md) |
+| 4 | router y especialistas | `cdfa414` | [5](05-fase-4-multi-agente.md) |
+| 5 | server MCP de tickets | `bb51c85` | [6](06-fase-5-server-mcp.md) |
+| 6 | confirmación humana | `bb51c85` | [7](07-fase-6-confirmacion.md) |
+| 7 | trazas en Langfuse (hecha junto con la 3) | `adacfd3` | [8](08-fase-7-trazabilidad.md) |
+| 8 | evals de trayectoria | `502c2b3` | [9](09-fase-8-evals.md) |
+| 9 | README, trazas exportadas y clon limpio | `15028f1` | [10](10-fase-9-cierre.md) |
 
-La abstracción de proveedores (`LLMProvider` con OpenAI, Anthropic y mock), el cálculo de costo por tokens, la carga de configuración desde `.env` y YAML, el reintento con el error de validación en un solo lugar y la trazabilidad de los resultados. El detalle está en el [Capítulo 1](01-fase-0-repositorio.md).
+Quedaron fuera a propósito la memoria entre consultas y el agente escalador, para priorizar
+el flujo principal.

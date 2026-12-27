@@ -169,7 +169,7 @@ evals/        dataset, reglas de etiquetado, puntaje, juez, runner; rag/ tiene l
 traces/       trazas de demostración exportadas de Langfuse
 config/       límites, permisos, modelos y precios
 tests/        sin red
-docs/         decisiones (ADR) y manual de construcción
+docs/         manual de construcción por fase y decisiones (ADR); m2/ tiene el de M2
 ```
 
 ### Decisiones
@@ -206,7 +206,7 @@ python -m agents.orchestrator --provider mock --max-steps 2 --email ana.perez@nu
 ### Del loop a mano a LangGraph
 
 `agents/handwritten_agent.py` es el primer prototipo, sin framework
-([capítulo 11](docs/11-loop-a-mano.md)). Al migrarlo, 15 guiones con un modelo falso dan el
+([capítulo 3](docs/03-fase-2-loop-a-mano.md)). Al migrarlo, 15 guiones con un modelo falso dan el
 mismo historial, pasos, costo y corte en los dos (`tests/test_graph_agent.py`). El grafo
 agrega que una consulta interrumpida se puede retomar sin repetir lo hecho.
 
@@ -394,5 +394,5 @@ python evals/runner.py --report evals/results/*.json      # tablas de este READM
 ## Más documentación
 
 - [Decisiones técnicas (ADR)](docs/apendice-a-decisiones.md) y
-  [manual de construcción](docs/README.md)
-- [El asistente RAG de M2](docs/m2-asistente-rag.md): chunking, búsqueda híbrida y sus evals
+  [manual de construcción](docs/README.md), un capítulo por fase
+- [El asistente RAG de M2](docs/m2/asistente-rag.md): chunking, búsqueda híbrida y sus evals
